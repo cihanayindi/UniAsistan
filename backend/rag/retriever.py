@@ -58,7 +58,7 @@ def preload() -> None:
         logger.warning("Preload failed (RAG unavailable): %s", exc)
 
 
-def search(query: str, top_k: int = TOP_K) -> list[dict]:
+def search(query: str, top_k: int = TOP_K, unit_filter: str | None = None) -> list[dict]:
     """
     Run semantic similarity search against the FAISS index.
 
@@ -68,5 +68,8 @@ def search(query: str, top_k: int = TOP_K) -> list[dict]:
     contains the structured source fields from the offline pipeline.
     """
     db = _load()
-    docs = db.similarity_search(query, k=top_k, fetch_k=FETCH_K)
+    kwargs: dict = {"k": top_k, "fetch_k": FETCH_K}
+    if unit_filter:
+        kwargs["filter"] = {"unit_name": unit_filter}
+    docs = db.similarity_search(query, **kwargs)
     return [{"text": doc.page_content, "metadata": doc.metadata} for doc in docs]

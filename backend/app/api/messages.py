@@ -55,7 +55,7 @@ def create_message(
     )
     db.add(user_msg)
 
-    result = rag_service.query(body.content)
+    result = rag_service.query(body.content, unit_filter=body.unit_filter)
     assistant_msg = Message(
         conversation_id=conv_id,
         role=MessageRole.assistant,
@@ -90,7 +90,7 @@ def create_message_stream(
     db.commit()
     db.refresh(user_msg)
 
-    sources, token_iter = rag_service.query_stream(body.content)
+    sources, token_iter = rag_service.query_stream(body.content, unit_filter=body.unit_filter)
 
     _FALLBACK = (
         "Üzgünüm, şu anda bilgi tabanına erişilemiyor. Lütfen daha sonra tekrar deneyin."

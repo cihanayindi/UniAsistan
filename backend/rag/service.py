@@ -102,7 +102,7 @@ def _log_query(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def query_stream(question: str):
+def query_stream(question: str, unit_filter: str | None = None):
     """
     Retrieves context and returns (sources_dict, token_iterator).
     The token_iterator is a wrapper that measures LLM time and logs on completion.
@@ -119,7 +119,7 @@ def query_stream(question: str):
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(question, top_k=TOP_K)
+        chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
     except Exception as exc:
         logger.error("Retriever error: %s", exc)
         return None, None
@@ -146,7 +146,7 @@ def query_stream(question: str):
     return sources, _timed_stream()
 
 
-def query(question: str) -> dict:
+def query(question: str, unit_filter: str | None = None) -> dict:
     """
     Run the full RAG pipeline for a user question.
 
@@ -162,7 +162,7 @@ def query(question: str) -> dict:
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(question, top_k=TOP_K)
+        chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
     except RuntimeError as exc:
         logger.error("Retriever error: %s", exc)
         return {"answer": _FALLBACK_ANSWER, "sources": None}

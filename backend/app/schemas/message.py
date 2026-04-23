@@ -7,6 +7,7 @@ from app.models.message import MessageRole
 
 class MessageCreate(BaseModel):
     content: str
+    unit_filter: str | None = None
 
 
 class MessageRead(BaseModel):

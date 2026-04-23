@@ -1,20 +1,29 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createConversationApi } from '@/lib/api';
+import { createConversationApi, listUnitsApi } from '@/lib/api';
 import { ChatInput } from '@/components/chat/ChatInput';
+import type { UnitGroup } from '@/lib/types';
 
 export default function ChatLandingPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [unitGroups, setUnitGroups] = useState<UnitGroup[]>([]);
+  const [unitFilter, setUnitFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    listUnitsApi().then(setUnitGroups).catch(() => {});
+  }, []);
 
   async function handleSend(content: string) {
     setLoading(true);
     try {
       const conv = await createConversationApi(content.slice(0, 60));
-      // Store the initial message so the conversation page can auto-send it
       sessionStorage.setItem('pendingMessage', content);
+      if (unitFilter) {
+        sessionStorage.setItem('pendingUnitFilter', unitFilter);
+      }
       router.push(`/chat/${conv.id}`);
     } catch {
       setLoading(false);
@@ -32,7 +41,13 @@ export default function ChatLandingPage() {
           Bir soru yazarak başlayın.
         </p>
       </div>
-      <ChatInput onSend={handleSend} disabled={loading} />
+      <ChatInput
+        onSend={handleSend}
+        disabled={loading}
+        unitGroups={unitGroups}
+        unitFilter={unitFilter}
+        onUnitFilterChange={setUnitFilter}
+      />
     </div>
   );
 }

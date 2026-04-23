@@ -1,17 +1,24 @@
 'use client';
 
 import { useState, KeyboardEvent, useRef, useEffect } from 'react';
+import type { UnitGroup } from '@/lib/types';
 
 interface Props {
   onSend: (content: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  unitGroups?: UnitGroup[];
+  unitFilter?: string | null;
+  onUnitFilterChange?: (value: string | null) => void;
 }
 
 export function ChatInput({
   onSend,
   disabled = false,
   placeholder = 'Bir soru sorun...',
+  unitGroups,
+  unitFilter,
+  onUnitFilterChange,
 }: Props) {
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -27,7 +34,6 @@ export function ChatInput({
     if (!trimmed || disabled) return;
     onSend(trimmed);
     setValue('');
-    // reset textarea height
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
@@ -47,9 +53,42 @@ export function ChatInput({
     el.style.height = Math.min(el.scrollHeight, 160) + 'px';
   }
 
+  const hasUnitFilter = unitGroups && unitGroups.length > 0 && onUnitFilterChange;
+
   return (
     <div className="border-t border-[var(--border)] bg-background px-4 py-3">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-2xl space-y-2">
+        {hasUnitFilter && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--muted)] shrink-0">Birim:</span>
+            <select
+              value={unitFilter ?? ''}
+              onChange={(e) => onUnitFilterChange(e.target.value || null)}
+              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-foreground outline-none focus:border-[var(--accent)] transition-colors"
+            >
+              <option value="">Tüm Birimler</option>
+              {unitGroups.map((group) => (
+                <optgroup key={group.type} label={group.type}>
+                  {group.units.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            {unitFilter && (
+              <button
+                onClick={() => onUnitFilterChange(null)}
+                className="shrink-0 text-xs text-[var(--muted)] hover:text-foreground transition-colors"
+                title="Filtreyi temizle"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 focus-within:border-accent focus-within:ring-1 focus-within:ring-accent transition-colors">
           <textarea
             ref={textareaRef}
@@ -87,7 +126,7 @@ export function ChatInput({
             </svg>
           </button>
         </div>
-        <p className="mt-1.5 text-center text-xs text-muted">
+        <p className="text-center text-xs text-muted">
           Enter ile gönder · Shift+Enter ile yeni satır
         </p>
       </div>

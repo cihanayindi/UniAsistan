@@ -2,6 +2,7 @@ import type {
   ConversationRead,
   MessageRead,
   TokenResponse,
+  UnitGroup,
   UserRead,
 } from '@/lib/types';
 
@@ -133,7 +134,8 @@ export interface StreamEvent {
 
 export async function* streamMessageApi(
   convId: number,
-  content: string
+  content: string,
+  unitFilter?: string | null
 ): AsyncGenerator<StreamEvent> {
   const token =
     typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -144,7 +146,7 @@ export async function* streamMessageApi(
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, unit_filter: unitFilter ?? null }),
   });
 
   if (res.status === 401) {
@@ -174,6 +176,11 @@ export async function* streamMessageApi(
       }
     }
   }
+}
+
+// Units
+export async function listUnitsApi(): Promise<UnitGroup[]> {
+  return apiFetch<UnitGroup[]>('/units');
 }
 
 // Sources
