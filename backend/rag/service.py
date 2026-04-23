@@ -37,6 +37,30 @@ _NO_CONTEXT_ANSWER = (
     "Lütfen üniversitenin ilgili birimiyle iletişime geçin."
 )
 
+# ── Small-talk bypass ─────────────────────────────────────────────────────────
+_SMALL_TALK_PATTERNS = {
+    "merhaba", "merhabalar", "selam", "selamlar", "hey", "hi", "hello",
+    "nasılsın", "nasılsınız", "nasıl gidiyor", "naber", "ne haber",
+    "teşekkür", "teşekkürler", "teşekkür ederim", "teşekkür ederiz",
+    "sağol", "sağolun", "sağ ol", "eyvallah",
+    "tamam", "peki", "anladım", "anladık", "harika", "süper", "güzel",
+    "iyi günler", "günaydın", "tünaydın", "iyi akşamlar", "iyi geceler",
+    "görüşürüz", "görüşmek üzere", "hoşça kal", "hoşçakal", "bay bay",
+    "bye", "bb",
+}
+
+_SMALL_TALK_RESPONSE = (
+    "Merhaba! Ben UniAsistan'ım, Adnan Menderes Üniversitesi'nin yapay zeka asistanıyım. "
+    "Üniversite yönetmelikleri, akademik takvim, fakülteler, bölümler ve diğer "
+    "üniversite birimleri hakkındaki sorularınızı yanıtlamaktan memnuniyet duyarım. "
+    "Size nasıl yardımcı olabilirim?"
+)
+
+
+def _is_small_talk(text: str) -> bool:
+    normalized = text.lower().strip().rstrip("!?. ")
+    return normalized in _SMALL_TALK_PATTERNS
+
 _SEP = "=" * 80
 _DIV = "-" * 80
 
@@ -84,6 +108,15 @@ def query_stream(question: str):
     The token_iterator is a wrapper that measures LLM time and logs on completion.
     Returns (None, None) when no context is found or retrieval fails.
     """
+    if _is_small_talk(question):
+        logger.info("Small-talk detected, bypassing RAG: %s", question)
+        response = _SMALL_TALK_RESPONSE
+
+        def _static_stream():
+            yield response
+
+        return None, _static_stream()
+
     t0 = time.perf_counter()
     try:
         chunks = retriever.search(question, top_k=TOP_K)
@@ -123,6 +156,10 @@ def query(question: str) -> dict:
             "sources": dict | None
         }
     """
+    if _is_small_talk(question):
+        logger.info("Small-talk detected, bypassing RAG: %s", question)
+        return {"answer": _SMALL_TALK_RESPONSE, "sources": None}
+
     t0 = time.perf_counter()
     try:
         chunks = retriever.search(question, top_k=TOP_K)
