@@ -1,0 +1,137 @@
+import json
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+import rag as rag_service
+from app.dependencies import get_current_user, get_db
+from app.models.conversation import Conversation
+from app.models.message import Message, MessageRole
+from app.models.user import User
+from app.schemas.message import MessageCreate, MessageRead
+
+router = APIRouter()
+
+
+def _get_owned_conversation(conv_id: int, current_user: User, db: Session) -> Conversation:
+    conv = db.get(Conversation, conv_id)
+    if conv is None or conv.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conv
+
+
+@router.get("/{conv_id}/messages", response_model=list[MessageRead])
+def list_messages(
+    conv_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _get_owned_conversation(conv_id, current_user, db)
+    rows = db.execute(
+        select(Message)
+        .where(Message.conversation_id == conv_id)
+        .order_by(Message.created_at.asc())
+    ).scalars().all()
+    return rows
+
+
+@router.post("/{conv_id}/messages", response_model=list[MessageRead], status_code=201)
+def create_message(
+    conv_id: int,
+    body: MessageCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conv = _get_owned_conversation(conv_id, current_user, db)
+
+    user_msg = Message(
+        conversation_id=conv_id,
+        role=MessageRole.user,
+        content=body.content,
+        sources=None,
+    )
+    db.add(user_msg)
+
+    result = rag_service.query(body.content)
+    assistant_msg = Message(
+        conversation_id=conv_id,
+        role=MessageRole.assistant,
+        content=result["answer"],
+        sources=result["sources"],
+    )
+    db.add(assistant_msg)
+
+    conv.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(user_msg)
+    db.refresh(assistant_msg)
+    return [user_msg, assistant_msg]
+
+
+@router.post("/{conv_id}/messages/stream")
+def create_message_stream(
+    conv_id: int,
+    body: MessageCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conv = _get_owned_conversation(conv_id, current_user, db)
+
+    user_msg = Message(
+        conversation_id=conv_id,
+        role=MessageRole.user,
+        content=body.content,
+        sources=None,
+    )
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+
+    sources, token_iter = rag_service.query_stream(body.content)
+
+    _FALLBACK = (
+        "Üzgünüm, şu anda bilgi tabanına erişilemiyor. Lütfen daha sonra tekrar deneyin."
+    )
+    _NO_CONTEXT = (
+        "Bu konu hakkında güncel belgelerimde bilgi bulunamadı. "
+        "Lütfen üniversitenin ilgili birimiyle iletişime geçin."
+    )
+
+    def event_stream():
+        full_text = ""
+
+        if token_iter is None:
+            # No context or retrieval error — stream fallback message
+            msg = _NO_CONTEXT if sources is None else _FALLBACK
+            yield f"data: {json.dumps({'token': msg})}\n\n"
+            full_text = msg
+        else:
+            try:
+                for token in token_iter:
+                    full_text += token
+                    yield f"data: {json.dumps({'token': token})}\n\n"
+            except Exception as exc:
+                import logging as _log
+                _log.getLogger(__name__).error("LLM streaming error: %s", exc, exc_info=True)
+                err = _FALLBACK
+                yield f"data: {json.dumps({'token': err})}\n\n"
+                full_text = err
+
+        # Persist assistant message
+        assistant_msg = Message(
+            conversation_id=conv_id,
+            role=MessageRole.assistant,
+            content=full_text,
+            sources=sources,
+        )
+        db.add(assistant_msg)
+        conv.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(assistant_msg)
+
+        yield f"data: {json.dumps({'done': True, 'message_id': assistant_msg.id, 'sources': sources})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

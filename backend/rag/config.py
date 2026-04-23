@@ -1,0 +1,32 @@
+"""
+RAG runtime configuration.
+All tuneable constants live here — nothing is hardcoded in the modules.
+"""
+
+import os
+from pathlib import Path
+
+try:
+    import torch
+    _auto_device = "cuda" if torch.cuda.is_available() else "cpu"
+except ImportError:
+    _auto_device = "cpu"
+
+# ── FAISS index location ──────────────────────────────────────────────────────
+# Override via FAISS_INDEX_PATH env var; default: project root / rag / output / faiss
+_default_faiss = (
+    Path(__file__).resolve().parent.parent.parent / "rag" / "output" / "faiss"
+)
+FAISS_DIR: Path = Path(os.getenv("FAISS_INDEX_PATH", str(_default_faiss)))
+
+# ── Embedding model ───────────────────────────────────────────────────────────
+# Must match the model used when building the FAISS index (embed.py).
+EMBEDDING_MODEL: str = "intfloat/multilingual-e5-large"
+EMBEDDING_DEVICE: str = os.getenv("EMBEDDING_DEVICE", _auto_device)
+
+# ── Retrieval ─────────────────────────────────────────────────────────────────
+TOP_K: int = 5          # number of chunks to retrieve per query
+FETCH_K: int = 50       # candidate pool for FAISS (higher → better recall)
+
+# ── LLM ──────────────────────────────────────────────────────────────────────
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")

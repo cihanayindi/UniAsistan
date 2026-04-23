@@ -1,0 +1,159 @@
+"""
+RAG query service — public API for the backend.
+
+The messages endpoint calls only this function.  All retrieval, prompt
+construction, and LLM interaction is encapsulated here.
+"""
+
+import logging
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import llm, prompt_builder, retriever
+from .config import TOP_K
+
+logger = logging.getLogger(__name__)
+
+# ── Structured query logger (separate file) ───────────────────────────────────
+_LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+_LOG_DIR.mkdir(exist_ok=True)
+
+_qlogger = logging.getLogger("rag.queries")
+if not _qlogger.handlers:
+    _qlogger.setLevel(logging.DEBUG)
+    _qlogger.propagate = False
+    _fh = logging.FileHandler(_LOG_DIR / "rag_queries.log", encoding="utf-8")
+    _fh.setFormatter(logging.Formatter("%(message)s"))
+    _qlogger.addHandler(_fh)
+
+# ── Fallback answers ──────────────────────────────────────────────────────────
+_FALLBACK_ANSWER = (
+    "Üzgünüm, şu anda bilgi tabanına erişilemiyor. "
+    "Lütfen daha sonra tekrar deneyin."
+)
+_NO_CONTEXT_ANSWER = (
+    "Bu konu hakkında güncel belgelerimde bilgi bulunamadı. "
+    "Lütfen üniversitenin ilgili birimiyle iletişime geçin."
+)
+
+_SEP = "=" * 80
+_DIV = "-" * 80
+
+
+def _log_query(
+    question: str,
+    chunks: list[dict],
+    answer: str,
+    retrieval_ms: float,
+    llm_ms: float,
+) -> None:
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    lines = [
+        _SEP,
+        f"[{ts}]  QUERY",
+        f"  Soru       : {question}",
+        f"  Retrieval  : {retrieval_ms:.1f} ms  ({len(chunks)} chunk)",
+        f"  LLM        : {llm_ms:.1f} ms",
+        _DIV,
+        "  CHUNKS:",
+    ]
+    for i, c in enumerate(chunks, 1):
+        m = c.get("metadata", {})
+        unit = m.get("unit_name", "?")
+        utype = m.get("doc_type", m.get("unit_type", "?"))
+        idx = m.get("chunk_index", "?")
+        preview = c.get("text", "").replace("\n", " ").strip()[:120]
+        lines.append(f"    [{i}] [{utype} | {unit}] (chunk {idx})")
+        lines.append(f"        {preview}")
+    lines += [
+        _DIV,
+        "  LLM YANITI:",
+        *[f"    {ln}" for ln in answer.splitlines()],
+        _SEP,
+        "",
+    ]
+    _qlogger.info("\n".join(lines))
+
+
+# ── Public API ────────────────────────────────────────────────────────────────
+
+def query_stream(question: str):
+    """
+    Retrieves context and returns (sources_dict, token_iterator).
+    The token_iterator is a wrapper that measures LLM time and logs on completion.
+    Returns (None, None) when no context is found or retrieval fails.
+    """
+    t0 = time.perf_counter()
+    try:
+        chunks = retriever.search(question, top_k=TOP_K)
+    except Exception as exc:
+        logger.error("Retriever error: %s", exc)
+        return None, None
+    retrieval_ms = (time.perf_counter() - t0) * 1000
+
+    if not chunks:
+        logger.info("No chunks found for: %s", question)
+        return None, None
+
+    prompt = prompt_builder.build_prompt(question, chunks)
+    sources = prompt_builder.build_sources(chunks)
+
+    def _timed_stream():
+        full_text = ""
+        t1 = time.perf_counter()
+        try:
+            for token in llm.generate_stream(prompt):
+                full_text += token
+                yield token
+        finally:
+            llm_ms = (time.perf_counter() - t1) * 1000
+            _log_query(question, chunks, full_text or "(boş)", retrieval_ms, llm_ms)
+
+    return sources, _timed_stream()
+
+
+def query(question: str) -> dict:
+    """
+    Run the full RAG pipeline for a user question.
+
+    Returns:
+        {
+            "answer": str,
+            "sources": dict | None
+        }
+    """
+    t0 = time.perf_counter()
+    try:
+        chunks = retriever.search(question, top_k=TOP_K)
+    except RuntimeError as exc:
+        logger.error("Retriever error: %s", exc)
+        return {"answer": _FALLBACK_ANSWER, "sources": None}
+    except Exception as exc:
+        logger.exception("Unexpected retriever error: %s", exc)
+        return {"answer": _FALLBACK_ANSWER, "sources": None}
+    retrieval_ms = (time.perf_counter() - t0) * 1000
+
+    if not chunks:
+        return {"answer": _NO_CONTEXT_ANSWER, "sources": None}
+
+    prompt = prompt_builder.build_prompt(question, chunks)
+
+    t1 = time.perf_counter()
+    try:
+        answer = llm.generate(prompt)
+    except RuntimeError as exc:
+        logger.error("LLM error: %s", exc)
+        return {"answer": _FALLBACK_ANSWER, "sources": None}
+    except Exception as exc:
+        logger.exception("Unexpected LLM error: %s", exc)
+        return {"answer": _FALLBACK_ANSWER, "sources": None}
+    llm_ms = (time.perf_counter() - t1) * 1000
+
+    if not answer:
+        answer = _NO_CONTEXT_ANSWER
+
+    sources = prompt_builder.build_sources(chunks)
+    _log_query(question, chunks, answer, retrieval_ms, llm_ms)
+
+    return {"answer": answer, "sources": sources}
