@@ -102,6 +102,7 @@ def create_message_stream(
 
     def event_stream():
         full_text = ""
+        effective_sources = sources  # may be cleared on error
 
         if token_iter is None:
             # No context or retrieval error — stream fallback message
@@ -116,22 +117,22 @@ def create_message_stream(
             except Exception as exc:
                 import logging as _log
                 _log.getLogger(__name__).error("LLM streaming error: %s", exc, exc_info=True)
-                err = _FALLBACK
-                yield f"data: {json.dumps({'token': err})}\n\n"
-                full_text = err
+                yield f"data: {json.dumps({'token': _FALLBACK})}\n\n"
+                full_text = _FALLBACK
+                effective_sources = None  # don't show sources alongside an error message
 
         # Persist assistant message
         assistant_msg = Message(
             conversation_id=conv_id,
             role=MessageRole.assistant,
             content=full_text,
-            sources=sources,
+            sources=effective_sources,
         )
         db.add(assistant_msg)
         conv.updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(assistant_msg)
 
-        yield f"data: {json.dumps({'done': True, 'message_id': assistant_msg.id, 'sources': sources})}\n\n"
+        yield f"data: {json.dumps({'done': True, 'message_id': assistant_msg.id, 'sources': effective_sources})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
