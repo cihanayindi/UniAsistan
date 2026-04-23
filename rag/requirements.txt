@@ -1,0 +1,13 @@
+# Offline pipeline dependencies
+# Install in the rag/ environment (separate from backend venv):
+#   pip install -r rag/requirements.txt
+
+pymupdf>=1.24.0
+pdfplumber>=0.11.0
+python-docx>=1.1.0
+
+langchain-text-splitters>=0.3.0
+langchain-community>=0.3.0
+langchain-huggingface>=0.1.2
+sentence-transformers>=3.0.0
+faiss-cpu>=1.9.0
