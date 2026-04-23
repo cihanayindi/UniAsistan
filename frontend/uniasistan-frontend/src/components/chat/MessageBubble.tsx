@@ -34,9 +34,15 @@ export function MessageBubble({ message, isStreaming = false }: Props) {
     <div className="flex justify-start">
       <div className="max-w-[80%] space-y-2">
         <div className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">
-          {message.content || null}
-          {isStreaming && (
-            <span className="inline-block w-0.5 h-4 bg-foreground ml-0.5 align-middle animate-pulse" />
+          {isStreaming && !message.content ? (
+            <span className="text-[var(--muted)] animate-pulse">Kaynaklar aranıyor...</span>
+          ) : (
+            <>
+              {message.content || null}
+              {isStreaming && (
+                <span className="inline-block w-0.5 h-4 bg-foreground ml-0.5 align-middle animate-pulse" />
+              )}
+            </>
           )}
         </div>
 
