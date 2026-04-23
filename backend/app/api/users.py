@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_password
 from app.dependencies import get_current_user, get_db
 from app.models.user import User
 from app.schemas.user import UserRead, UserUpdate
@@ -21,6 +21,8 @@ def update_me(
     db: Session = Depends(get_db),
 ):
     updates = body.model_dump(exclude_unset=True)
+    if "password" in updates:
+        current_user.hashed_password = hash_password(updates.pop("password"))
     for field, value in updates.items():
         setattr(current_user, field, value)
     db.commit()

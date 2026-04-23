@@ -26,3 +26,5 @@ class UserRead(BaseModel):
 class UserUpdate(BaseModel):
     full_name: str | None = None
     email: EmailStr | None = None
+    password: str | None = None
+    role: UserRole | None = None

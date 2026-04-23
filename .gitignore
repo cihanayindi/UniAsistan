@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -181,3 +181,10 @@ cython_debug/
 .cursorindexingignore
 
 /rag/data/
+docs/compact_result.txt
+rag/evaluation/dataset copy.json
+rag/evaluation/dataset.json
+rag/evaluation/report.csv
+rag/evaluation/results.json
+/rag/output_18-04-2026_23-45
+/rag/output

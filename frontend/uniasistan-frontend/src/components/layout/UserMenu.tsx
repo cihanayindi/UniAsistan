@@ -1,16 +1,22 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
 export function UserMenu() {
   const { user, logout } = useAuth();
+  const router = useRouter();
 
   return (
     <div className="flex items-center justify-between gap-2">
-      <div className="min-w-0">
+      <button
+        onClick={() => router.push('/profile')}
+        className="min-w-0 text-left hover:opacity-75 transition-opacity"
+        title="Profili düzenle"
+      >
         <p className="truncate text-sm font-medium">{user?.full_name}</p>
         <p className="truncate text-xs text-muted">{user?.email}</p>
-      </div>
+      </button>
       <button
         onClick={logout}
         className="shrink-0 rounded-lg p-1.5 text-muted hover:bg-[var(--border)] transition-colors"
