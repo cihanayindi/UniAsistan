@@ -68,10 +68,13 @@ def _is_small_talk(text: str) -> bool:
 _CACHE_MAX = 200
 _cache: OrderedDict[tuple, dict] = OrderedDict()
 
+_TR_MAP = str.maketrans('ığüşöç', 'igusoc')
+
 
 def _normalize(text: str) -> str:
     text = text.lower()
-    text = re.sub(r'[^\w\s]', '', text)  # noktalama kaldır, Türkçe harfler korunur (Unicode \w)
+    text = text.translate(_TR_MAP)           # ı→i, ğ→g, ü→u, ş→s, ö→o, ç→c
+    text = re.sub(r'[^\w\s]', '', text)     # noktalama kaldır
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
