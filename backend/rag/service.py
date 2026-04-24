@@ -6,6 +6,7 @@ construction, and LLM interaction is encapsulated here.
 """
 
 import logging
+import re
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -68,8 +69,15 @@ _CACHE_MAX = 200
 _cache: OrderedDict[tuple, dict] = OrderedDict()
 
 
+def _normalize(text: str) -> str:
+    text = text.lower()
+    text = re.sub(r'[^\w\s]', '', text)  # noktalama kaldır, Türkçe harfler korunur (Unicode \w)
+    text = re.sub(r'\s+', ' ', text).strip()
+    return text
+
+
 def _cache_key(question: str, unit_filter: str | None) -> tuple:
-    return (question.lower().strip(), unit_filter)
+    return (_normalize(question), unit_filter)
 
 _SEP = "=" * 80
 _DIV = "-" * 80
