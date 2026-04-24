@@ -9,10 +9,10 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import llm, prompt_builder, retriever
+from . import food_service, llm, prompt_builder, retriever
 from .config import TOP_K
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,39 @@ _SMALL_TALK_RESPONSE = (
 def _is_small_talk(text: str) -> bool:
     normalized = text.lower().strip().rstrip("!?. ")
     return normalized in _SMALL_TALK_PATTERNS
+
+
+# ── Food menu intent ──────────────────────────────────────────────────────────
+_FOOD_KEYWORDS = frozenset({
+    "yemek", "yemekte", "yemegi", "yemeginde",
+    "yemekhane", "yemekhanede", "tabldot",
+    "menu", "menude",
+})
+
+_FOOD_SOURCES = {"items": [{
+    "unit_name": "ADÜ Yemekhane",
+    "link_text": "Yemek Listesi",
+    "document_context": "Haftalık yemek menüsü",
+    "source_url": "https://www.adu.edu.tr/tr/yemek-listesi",
+}]}
+
+
+def _is_food_query(text: str) -> bool:
+    normalized = _normalize(text)
+    return any(kw in normalized for kw in _FOOD_KEYWORDS)
+
+
+def _answer_food_query(question: str) -> str:
+    iso_date = food_service.resolve_date(_normalize(question))
+    target = iso_date or date.today().isoformat()
+    entry = food_service.get_menu_for_date(target)
+    if entry:
+        items = ", ".join(entry["items"])
+        return f"{entry['day_name']} ({entry['date']}) yemekhanesinde: {items}."
+    return (
+        "Bu tarihe ait yemek listesi bulunamadı. "
+        "https://www.adu.edu.tr/tr/yemek-listesi adresini kontrol edebilirsiniz."
+    )
 
 
 # ── In-memory LRU cache (query() only) ───────────────────────────────────────
@@ -138,6 +171,15 @@ def query_stream(question: str, unit_filter: str | None = None):
 
         return None, _static_stream()
 
+    if _is_food_query(question):
+        logger.info("Food query detected, bypassing RAG: %s", question)
+        answer = _answer_food_query(question)
+
+        def _food_stream():
+            yield answer
+
+        return _FOOD_SOURCES, _food_stream()
+
     key = _cache_key(question, unit_filter)
     if key in _cache:
         _cache.move_to_end(key)
@@ -198,6 +240,10 @@ def query(question: str, unit_filter: str | None = None) -> dict:
     if _is_small_talk(question):
         logger.info("Small-talk detected, bypassing RAG: %s", question)
         return {"answer": _SMALL_TALK_RESPONSE, "sources": None}
+
+    if _is_food_query(question):
+        logger.info("Food query detected, bypassing RAG: %s", question)
+        return {"answer": _answer_food_query(question), "sources": _FOOD_SOURCES}
 
     key = _cache_key(question, unit_filter)
     if key in _cache:
