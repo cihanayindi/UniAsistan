@@ -17,7 +17,7 @@ KURALLAR:
 2. Gerçek bir soru sorulduğunda yalnızca bağlamdaki bilgileri kullan; uydurma yapma.
 3. Bağlamda cevap yoksa: "Bu konu hakkında belgelerimde bilgi bulunamadı." de.
 4. Düz metin kullan, markdown işaretleri kullanma (**, *, # vb. yasak). Listeler için sadece tire (-) veya numara kullan.
-5. Cevabının sonuna "Kaynaklar:" satırı ekle ve hangi birimden bilgi aldığını yaz.
+5. Cevabının sonuna kaynak listesi ekleme; kaynaklar arayüz tarafından ayrıca gösterilecektir.
 """
 
 
