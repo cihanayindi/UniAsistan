@@ -7,6 +7,7 @@ construction, and LLM interaction is encapsulated here.
 
 import logging
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -60,6 +61,15 @@ _SMALL_TALK_RESPONSE = (
 def _is_small_talk(text: str) -> bool:
     normalized = text.lower().strip().rstrip("!?. ")
     return normalized in _SMALL_TALK_PATTERNS
+
+
+# ── In-memory LRU cache (query() only) ───────────────────────────────────────
+_CACHE_MAX = 200
+_cache: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _cache_key(question: str, unit_filter: str | None) -> tuple:
+    return (question.lower().strip(), unit_filter)
 
 _SEP = "=" * 80
 _DIV = "-" * 80
@@ -160,6 +170,12 @@ def query(question: str, unit_filter: str | None = None) -> dict:
         logger.info("Small-talk detected, bypassing RAG: %s", question)
         return {"answer": _SMALL_TALK_RESPONSE, "sources": None}
 
+    key = _cache_key(question, unit_filter)
+    if key in _cache:
+        _cache.move_to_end(key)
+        logger.info("Cache hit: %s", question[:60])
+        return _cache[key]
+
     t0 = time.perf_counter()
     try:
         chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
@@ -193,4 +209,8 @@ def query(question: str, unit_filter: str | None = None) -> dict:
     sources = prompt_builder.build_sources(chunks)
     _log_query(question, chunks, answer, retrieval_ms, llm_ms)
 
-    return {"answer": answer, "sources": sources}
+    result = {"answer": answer, "sources": sources}
+    if len(_cache) >= _CACHE_MAX:
+        _cache.popitem(last=False)
+    _cache[key] = result
+    return result
