@@ -127,6 +127,17 @@ def query_stream(question: str, unit_filter: str | None = None):
 
         return None, _static_stream()
 
+    key = _cache_key(question, unit_filter)
+    if key in _cache:
+        _cache.move_to_end(key)
+        cached = _cache[key]
+        logger.info("Cache hit (stream): %s", question[:60])
+
+        def _cached_stream():
+            yield cached["answer"]
+
+        return cached["sources"], _cached_stream()
+
     t0 = time.perf_counter()
     try:
         chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
@@ -144,14 +155,21 @@ def query_stream(question: str, unit_filter: str | None = None):
 
     def _timed_stream():
         full_text = ""
+        completed = False
         t1 = time.perf_counter()
         try:
             for token in llm.generate_stream(prompt):
                 full_text += token
                 yield token
+            completed = True
         finally:
             llm_ms = (time.perf_counter() - t1) * 1000
             _log_query(question, chunks, full_text or "(boş)", retrieval_ms, llm_ms)
+            if completed and full_text and full_text not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
+                if len(_cache) >= _CACHE_MAX:
+                    _cache.popitem(last=False)
+                _cache[key] = {"answer": full_text, "sources": sources}
+                _cache.move_to_end(key)
 
     return sources, _timed_stream()
 
