@@ -210,7 +210,9 @@ def query(question: str, unit_filter: str | None = None) -> dict:
     _log_query(question, chunks, answer, retrieval_ms, llm_ms)
 
     result = {"answer": answer, "sources": sources}
-    if len(_cache) >= _CACHE_MAX:
-        _cache.popitem(last=False)
-    _cache[key] = result
+    if answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER) and sources:
+        if len(_cache) >= _CACHE_MAX:
+            _cache.popitem(last=False)
+        _cache[key] = result
+        _cache.move_to_end(key)
     return result
