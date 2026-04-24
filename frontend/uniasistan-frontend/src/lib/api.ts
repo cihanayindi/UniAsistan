@@ -8,6 +8,13 @@ import type {
 
 const BASE_URL = 'http://localhost:8000/api/v1';
 
+export class NotFoundError extends Error {
+  constructor(message = 'Not found') {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token =
     typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -29,6 +36,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
       window.location.href = '/login';
     }
     throw new Error('Unauthorized');
+  }
+
+  if (res.status === 404) {
+    const err = await res.json().catch(() => ({ detail: 'Not found' }));
+    throw new NotFoundError(err.detail ?? 'Not found');
   }
 
   if (!res.ok) {
@@ -156,6 +168,8 @@ export async function* streamMessageApi(
     }
     throw new Error('Unauthorized');
   }
+
+  if (res.status === 404) throw new NotFoundError('Conversation not found');
 
   if (!res.ok || !res.body) throw new Error('Stream failed');
 

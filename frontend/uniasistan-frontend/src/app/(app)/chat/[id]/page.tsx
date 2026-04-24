@@ -2,7 +2,15 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { use } from 'react';
-import { listMessagesApi, streamMessageApi, renameConversationApi, listUnitsApi } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import {
+  listMessagesApi,
+  streamMessageApi,
+  renameConversationApi,
+  listUnitsApi,
+  createConversationApi,
+  NotFoundError,
+} from '@/lib/api';
 import { MessageList } from '@/components/chat/MessageList';
 import { ChatInput } from '@/components/chat/ChatInput';
 import type { MessageRead, UnitGroup } from '@/lib/types';
@@ -16,21 +24,42 @@ const STREAMING_ID = -1;
 export default function ConversationPage({ params }: Props) {
   const { id } = use(params);
   const convId = Number(id);
+  const router = useRouter();
 
   const [messages, setMessages] = useState<MessageRead[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [unitGroups, setUnitGroups] = useState<UnitGroup[]>([]);
   const [unitFilter, setUnitFilter] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const initialSentRef = useRef(false);
+  const redirectingRef = useRef(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleInvalidConversation = useCallback(async () => {
+    if (redirectingRef.current) return;
+    redirectingRef.current = true;
+    try {
+      const newConv = await createConversationApi();
+      setToast('Yeni sohbet başlatıldı');
+      router.replace(`/chat/${newConv.id}`);
+    } catch {
+      router.replace('/chat');
+    }
+  }, [router]);
 
   const loadMessages = useCallback(async () => {
     try {
       const data = await listMessagesApi(convId);
       setMessages(data);
-    } catch {
-      // ignore
+    } catch (e) {
+      if (e instanceof NotFoundError) handleInvalidConversation();
     }
-  }, [convId]);
+  }, [convId, handleInvalidConversation]);
 
   useEffect(() => {
     listUnitsApi().then(setUnitGroups).catch(() => {});
@@ -40,6 +69,7 @@ export default function ConversationPage({ params }: Props) {
     let cancelled = false;
     setMessages([]);
     initialSentRef.current = false;
+    redirectingRef.current = false;
 
     loadMessages().then(() => {
       if (cancelled) return;
@@ -112,8 +142,9 @@ export default function ConversationPage({ params }: Props) {
           );
         }
       }
-    } catch {
+    } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== STREAMING_ID));
+      if (e instanceof NotFoundError) handleInvalidConversation();
     } finally {
       setIsStreaming(false);
     }
@@ -129,6 +160,11 @@ export default function ConversationPage({ params }: Props) {
         unitFilter={unitFilter}
         onUnitFilterChange={setUnitFilter}
       />
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-lg bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
