@@ -1,3 +1,6 @@
+'use client';
+
+import { useState } from 'react';
 import type { MessageRead } from '@/lib/types';
 
 interface SourceItem {
@@ -21,6 +24,11 @@ interface FoodMenu {
 interface Props {
   message: MessageRead;
   isStreaming?: boolean;
+}
+
+function formatMenuDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
 }
 
 function FoodMenuCard({ foodMenu }: { foodMenu: FoodMenu }) {
@@ -63,13 +71,69 @@ function FoodMenuCard({ foodMenu }: { foodMenu: FoodMenu }) {
   );
 }
 
-function formatMenuDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}.${m}.${y}`;
+function buildPlainText(content: string, foodMenu: FoodMenu | null): string {
+  if (!foodMenu) return content;
+  const lines: string[] = [content];
+  for (const entry of foodMenu.entries) {
+    if (foodMenu.type === 'weekly') {
+      lines.push(`\n${entry.day_name} (${formatMenuDate(entry.date)}):`);
+    }
+    entry.items.forEach((item) => lines.push(`- ${item}`));
+  }
+  return lines.join('\n');
+}
+
+function buildSourcedText(plainText: string, sourceItems: SourceItem[]): string {
+  const withUrl = sourceItems.filter((s) => s.source_url);
+  if (withUrl.length === 0) return plainText;
+  const sourcesLine = withUrl
+    .map((s, i) => `Kaynak ${i + 1}: ${s.source_url}`)
+    .join(', ');
+  return `${plainText}\n\n${sourcesLine}`;
+}
+
+function CopyButton({
+  label,
+  onCopy,
+}: {
+  label: string;
+  onCopy: () => string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleClick() {
+    try {
+      await navigator.clipboard.writeText(onCopy());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard not available
+    }
+  }
+
+  return (
+    <button
+      onClick={handleClick}
+      className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+    >
+      {copied ? (
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      ) : (
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+      <span>{copied ? 'Kopyalandı!' : label}</span>
+    </button>
+  );
 }
 
 export function MessageBubble({ message, isStreaming = false }: Props) {
   const isUser = message.role === 'user';
+  const [hovered, setHovered] = useState(false);
 
   if (isUser) {
     return (
@@ -87,10 +151,16 @@ export function MessageBubble({ message, isStreaming = false }: Props) {
     (item) => item.link_text || item.document_context || item.unit_name
   ) ?? [];
 
+  const hasSources = sourceItems.some((s) => s.source_url);
+
   return (
-    <div className="flex justify-start">
+    <div
+      className="flex justify-start"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <div className="max-w-[80%] space-y-2">
-        {/* Text content — hide heading when card will render it visually */}
+        {/* Text content */}
         {!(foodMenu && !isStreaming) && (
           <div className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">
             {isStreaming && !message.content ? (
@@ -145,6 +215,24 @@ export function MessageBubble({ message, isStreaming = false }: Props) {
                 );
               })}
             </ul>
+          </div>
+        )}
+
+        {/* Copy actions */}
+        {!isStreaming && hovered && message.content && (
+          <div className="flex items-center gap-3 pt-0.5">
+            <CopyButton
+              label="Kopyala"
+              onCopy={() => buildPlainText(message.content, foodMenu)}
+            />
+            {hasSources && (
+              <CopyButton
+                label="Kaynaklı kopyala"
+                onCopy={() =>
+                  buildSourcedText(buildPlainText(message.content, foodMenu), sourceItems)
+                }
+              />
+            )}
           </div>
         )}
       </div>
