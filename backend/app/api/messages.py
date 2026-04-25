@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 import rag as rag_service
 from app.dependencies import get_current_user, get_db
 from app.models.conversation import Conversation
+from app.models.feedback import MessageFeedback
 from app.models.message import Message, MessageRole
 from app.models.user import User
+from app.schemas.feedback import FeedbackCreate, FeedbackRead
 from app.schemas.message import MessageCreate, MessageRead
 
 router = APIRouter()
@@ -152,3 +154,49 @@ def create_message_stream(
         yield f"data: {json.dumps({'done': True, 'message_id': assistant_msg.id, 'sources': effective_sources})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/{conv_id}/messages/{msg_id}/feedback", response_model=FeedbackRead)
+def submit_feedback(
+    conv_id: int,
+    msg_id: int,
+    body: FeedbackCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _get_owned_conversation(conv_id, current_user, db)
+
+    msg = db.get(Message, msg_id)
+    if msg is None or msg.conversation_id != conv_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if msg.role != MessageRole.assistant:
+        raise HTTPException(status_code=400, detail="Feedback can only be given to assistant messages")
+
+    existing = db.execute(
+        select(MessageFeedback).where(
+            MessageFeedback.message_id == msg_id,
+            MessageFeedback.user_id == current_user.id,
+        )
+    ).scalar_one_or_none()
+
+    if existing:
+        if existing.rating == body.rating:
+            db.delete(existing)
+            db.commit()
+            return FeedbackRead(rating=None, reason=None)
+        existing.rating = body.rating
+        existing.reason = body.reason
+        db.commit()
+        db.refresh(existing)
+        return existing
+
+    feedback = MessageFeedback(
+        message_id=msg_id,
+        user_id=current_user.id,
+        rating=body.rating,
+        reason=body.reason,
+    )
+    db.add(feedback)
+    db.commit()
+    db.refresh(feedback)
+    return feedback

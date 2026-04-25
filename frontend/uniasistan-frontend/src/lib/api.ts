@@ -121,6 +121,18 @@ export async function renameConversationApi(
   });
 }
 
+export async function submitFeedbackApi(
+  convId: number,
+  msgId: number,
+  rating: 'thumbs_up' | 'thumbs_down',
+  reason?: string,
+): Promise<{ rating: string | null; reason: string | null }> {
+  return apiFetch(`/conversations/${convId}/messages/${msgId}/feedback`, {
+    method: 'POST',
+    body: JSON.stringify({ rating, reason: reason ?? null }),
+  });
+}
+
 export async function pinConversationApi(
   id: number,
   isPinned: boolean

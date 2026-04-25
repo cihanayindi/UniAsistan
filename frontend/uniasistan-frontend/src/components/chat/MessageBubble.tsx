@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { MessageRead } from '@/lib/types';
+import { submitFeedbackApi } from '@/lib/api';
 
 interface SourceItem {
   unit_name: string;
@@ -26,6 +27,15 @@ interface Props {
   isStreaming?: boolean;
   onRegenerate?: () => void;
 }
+
+type FeedbackRating = 'thumbs_up' | 'thumbs_down' | null;
+
+const FEEDBACK_REASONS: { value: string; label: string }[] = [
+  { value: 'too_short', label: 'Cevap çok kısaydı' },
+  { value: 'irrelevant', label: 'Soruyla alakasızdı' },
+  { value: 'incorrect_or_incomplete', label: 'Bilgi hatalı veya eksikti' },
+  { value: 'hard_to_understand', label: 'Anlaşılması zordu' },
+];
 
 function formatMenuDate(iso: string): string {
   const [y, m, d] = iso.split('-');
@@ -94,13 +104,7 @@ function buildSourcedText(plainText: string, sourceItems: SourceItem[]): string 
   return `${plainText}\n\nKaynaklar:\n${lines.join('\n')}`;
 }
 
-function CopyButton({
-  label,
-  onCopy,
-}: {
-  label: string;
-  onCopy: () => string;
-}) {
+function CopyButton({ label, onCopy }: { label: string; onCopy: () => string }) {
   const [copied, setCopied] = useState(false);
 
   async function handleClick() {
@@ -136,6 +140,10 @@ function CopyButton({
 export function MessageBubble({ message, isStreaming = false, onRegenerate }: Props) {
   const isUser = message.role === 'user';
   const [hovered, setHovered] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackRating>(null);
+  const [showReasonPanel, setShowReasonPanel] = useState(false);
+  const [selectedReason, setSelectedReason] = useState<string | null>(null);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
 
   if (isUser) {
     return (
@@ -152,8 +160,62 @@ export function MessageBubble({ message, isStreaming = false, onRegenerate }: Pr
   const sourceItems = sources?.items?.filter(
     (item) => item.link_text || item.document_context || item.unit_name
   ) ?? [];
-
   const hasSources = sourceItems.some((s) => s.source_url);
+
+  async function handleThumbsUp() {
+    if (feedbackLoading) return;
+    setFeedbackLoading(true);
+    try {
+      const result = await submitFeedbackApi(message.conversation_id, message.id, 'thumbs_up');
+      setFeedback((result.rating as FeedbackRating) ?? null);
+      setShowReasonPanel(false);
+      setSelectedReason(null);
+    } catch {
+      // ignore
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }
+
+  async function handleThumbsDown() {
+    if (feedbackLoading) return;
+    if (feedback === 'thumbs_down') {
+      // Toggle off
+      setFeedbackLoading(true);
+      try {
+        const result = await submitFeedbackApi(message.conversation_id, message.id, 'thumbs_down');
+        setFeedback((result.rating as FeedbackRating) ?? null);
+        setShowReasonPanel(false);
+        setSelectedReason(null);
+      } catch {
+        // ignore
+      } finally {
+        setFeedbackLoading(false);
+      }
+      return;
+    }
+    setShowReasonPanel(true);
+    setSelectedReason(null);
+  }
+
+  async function handleReasonSubmit() {
+    if (feedbackLoading) return;
+    setFeedbackLoading(true);
+    try {
+      const result = await submitFeedbackApi(
+        message.conversation_id,
+        message.id,
+        'thumbs_down',
+        selectedReason ?? undefined,
+      );
+      setFeedback((result.rating as FeedbackRating) ?? null);
+      setShowReasonPanel(false);
+    } catch {
+      // ignore
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }
 
   return (
     <div
@@ -220,33 +282,95 @@ export function MessageBubble({ message, isStreaming = false, onRegenerate }: Pr
           </div>
         )}
 
-        {/* Copy + Regenerate actions */}
-        {!isStreaming && hovered && message.content && (
-          <div className="flex items-center gap-3 pt-0.5">
-            <CopyButton
-              label="Kopyala"
-              onCopy={() => buildPlainText(message.content, foodMenu)}
-            />
-            {hasSources && (
+        {/* Action row: copy + regenerate + feedback */}
+        {!isStreaming && (hovered || feedback !== null || showReasonPanel) && message.content && (
+          <div className="space-y-2 pt-0.5">
+            <div className="flex items-center gap-3">
               <CopyButton
-                label="Kaynaklı kopyala"
-                onCopy={() =>
-                  buildSourcedText(buildPlainText(message.content, foodMenu), sourceItems)
-                }
+                label="Kopyala"
+                onCopy={() => buildPlainText(message.content, foodMenu)}
               />
-            )}
-            {onRegenerate && (
-              <button
-                onClick={onRegenerate}
-                className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
-                title="Yeniden oluştur"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
-                <span>Yeniden oluştur</span>
-              </button>
+              {hasSources && (
+                <CopyButton
+                  label="Kaynaklı kopyala"
+                  onCopy={() =>
+                    buildSourcedText(buildPlainText(message.content, foodMenu), sourceItems)
+                  }
+                />
+              )}
+              {onRegenerate && (
+                <button
+                  onClick={onRegenerate}
+                  className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  title="Yeniden oluştur"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span>Yeniden oluştur</span>
+                </button>
+              )}
+
+              {/* Feedback buttons */}
+              <div className="flex items-center gap-1 ml-auto">
+                <button
+                  onClick={handleThumbsUp}
+                  disabled={feedbackLoading}
+                  title="Faydalı"
+                  className={`rounded p-0.5 transition-colors ${
+                    feedback === 'thumbs_up'
+                      ? 'text-green-500'
+                      : 'text-[var(--muted)] hover:text-green-500'
+                  } disabled:opacity-50`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill={feedback === 'thumbs_up' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z" />
+                    <path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
+                  </svg>
+                </button>
+                <button
+                  onClick={handleThumbsDown}
+                  disabled={feedbackLoading}
+                  title="Faydalı değil"
+                  className={`rounded p-0.5 transition-colors ${
+                    feedback === 'thumbs_down'
+                      ? 'text-red-500'
+                      : 'text-[var(--muted)] hover:text-red-500'
+                  } disabled:opacity-50`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill={feedback === 'thumbs_down' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z" />
+                    <path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Reason panel (thumbs down) */}
+            {showReasonPanel && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FEEDBACK_REASONS.map((r) => (
+                  <button
+                    key={r.value}
+                    onClick={() => setSelectedReason(selectedReason === r.value ? null : r.value)}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                      selectedReason === r.value
+                        ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
+                        : 'border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+                <button
+                  onClick={handleReasonSubmit}
+                  disabled={feedbackLoading}
+                  className="ml-1 rounded-full bg-[var(--foreground)] px-2.5 py-0.5 text-xs text-[var(--background)] transition-opacity disabled:opacity-50"
+                >
+                  {feedbackLoading ? '...' : 'Gönder'}
+                </button>
+              </div>
             )}
           </div>
         )}
