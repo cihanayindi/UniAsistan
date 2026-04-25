@@ -86,10 +86,11 @@ function buildPlainText(content: string, foodMenu: FoodMenu | null): string {
 function buildSourcedText(plainText: string, sourceItems: SourceItem[]): string {
   const withUrl = sourceItems.filter((s) => s.source_url);
   if (withUrl.length === 0) return plainText;
-  const sourcesLine = withUrl
-    .map((s, i) => `Kaynak ${i + 1}: ${s.source_url}`)
-    .join(', ');
-  return `${plainText}\n\n${sourcesLine}`;
+  const lines = withUrl.map((s, i) => {
+    const label = s.link_text || s.document_context || s.unit_name || `Kaynak ${i + 1}`;
+    return `${i + 1}- ${label} --> ${s.source_url}`;
+  });
+  return `${plainText}\n\nKaynaklar:\n${lines.join('\n')}`;
 }
 
 function CopyButton({
