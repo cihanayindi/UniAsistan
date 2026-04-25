@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import rag as rag_service
@@ -80,6 +80,20 @@ def create_message_stream(
 ):
     conv = _get_owned_conversation(conv_id, current_user, db)
 
+    if body.bypass_cache:
+        same_count = db.execute(
+            select(func.count()).select_from(Message).where(
+                Message.conversation_id == conv_id,
+                Message.role == MessageRole.user,
+                Message.content == body.content,
+            )
+        ).scalar() or 0
+        if same_count >= 3:
+            raise HTTPException(
+                status_code=429,
+                detail="Bu soru bu konuşmada en fazla 3 kez yeniden oluşturulabilir.",
+            )
+
     user_msg = Message(
         conversation_id=conv_id,
         role=MessageRole.user,
@@ -90,7 +104,9 @@ def create_message_stream(
     db.commit()
     db.refresh(user_msg)
 
-    sources, token_iter = rag_service.query_stream(body.content, unit_filter=body.unit_filter)
+    sources, token_iter = rag_service.query_stream(
+        body.content, unit_filter=body.unit_filter, bypass_cache=body.bypass_cache
+    )
 
     _FALLBACK = (
         "Üzgünüm, şu anda bilgi tabanına erişilemiyor. Lütfen daha sonra tekrar deneyin."

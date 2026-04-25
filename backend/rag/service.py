@@ -175,7 +175,7 @@ def _log_query(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def query_stream(question: str, unit_filter: str | None = None):
+def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bool = False):
     """
     Retrieves context and returns (sources_dict, token_iterator).
     The token_iterator is a wrapper that measures LLM time and logs on completion.
@@ -200,7 +200,7 @@ def query_stream(question: str, unit_filter: str | None = None):
         return food_sources, _food_stream()
 
     key = _cache_key(question, unit_filter)
-    if key in _cache:
+    if not bypass_cache and key in _cache:
         _cache.move_to_end(key)
         cached = _cache[key]
         logger.info("Cache hit (stream): %s", question[:60])
@@ -246,7 +246,7 @@ def query_stream(question: str, unit_filter: str | None = None):
     return sources, _timed_stream()
 
 
-def query(question: str, unit_filter: str | None = None) -> dict:
+def query(question: str, unit_filter: str | None = None, bypass_cache: bool = False) -> dict:
     """
     Run the full RAG pipeline for a user question.
 
@@ -266,7 +266,7 @@ def query(question: str, unit_filter: str | None = None) -> dict:
         return {"answer": answer, "sources": food_sources}
 
     key = _cache_key(question, unit_filter)
-    if key in _cache:
+    if not bypass_cache and key in _cache:
         _cache.move_to_end(key)
         logger.info("Cache hit: %s", question[:60])
         return _cache[key]

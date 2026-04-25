@@ -8,6 +8,7 @@ from app.models.message import MessageRole
 class MessageCreate(BaseModel):
     content: str
     unit_filter: str | None = None
+    bypass_cache: bool = False
 
 
 class MessageRead(BaseModel):

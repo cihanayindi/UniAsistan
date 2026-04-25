@@ -157,7 +157,8 @@ export interface StreamEvent {
 export async function* streamMessageApi(
   convId: number,
   content: string,
-  unitFilter?: string | null
+  unitFilter?: string | null,
+  bypassCache?: boolean,
 ): AsyncGenerator<StreamEvent> {
   const token =
     typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -168,7 +169,11 @@ export async function* streamMessageApi(
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ content, unit_filter: unitFilter ?? null }),
+    body: JSON.stringify({
+      content,
+      unit_filter: unitFilter ?? null,
+      bypass_cache: bypassCache ?? false,
+    }),
   });
 
   if (res.status === 401) {
@@ -180,6 +185,11 @@ export async function* streamMessageApi(
   }
 
   if (res.status === 404) throw new NotFoundError('Conversation not found');
+
+  if (res.status === 429) {
+    const err = await res.json().catch(() => ({ detail: 'Yeniden oluşturma limiti aşıldı.' }));
+    throw new Error(err.detail ?? 'Yeniden oluşturma limiti aşıldı.');
+  }
 
   if (!res.ok || !res.body) throw new Error('Stream failed');
 

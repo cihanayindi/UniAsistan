@@ -89,12 +89,13 @@ export default function ConversationPage({ params }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [convId]);
 
-  async function handleSend(content: string, filterOverride?: string | null) {
+  async function handleSend(content: string, filterOverride?: string | null, bypassCache = false) {
     const activeFilter = filterOverride !== undefined ? filterOverride : unitFilter;
     const isFirstMessage = messages.length === 0;
 
+    const tempUserId = Date.now();
     const userMsg: MessageRead = {
-      id: Date.now(),
+      id: tempUserId,
       conversation_id: convId,
       role: 'user',
       content,
@@ -119,7 +120,7 @@ export default function ConversationPage({ params }: Props) {
       }
 
       let fullContent = '';
-      for await (const event of streamMessageApi(convId, content, activeFilter)) {
+      for await (const event of streamMessageApi(convId, content, activeFilter, bypassCache)) {
         if (event.token) {
           fullContent += event.token;
           setMessages((prev) =>
@@ -143,16 +144,25 @@ export default function ConversationPage({ params }: Props) {
         }
       }
     } catch (e) {
-      setMessages((prev) => prev.filter((m) => m.id !== STREAMING_ID));
+      if (bypassCache) {
+        setMessages((prev) => prev.filter((m) => m.id !== STREAMING_ID && m.id !== tempUserId));
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== STREAMING_ID));
+      }
       if (e instanceof NotFoundError) handleInvalidConversation();
+      else if (e instanceof Error && e.message !== 'Stream failed') setToast(e.message);
     } finally {
       setIsStreaming(false);
     }
   }
 
+  function handleRegenerate(content: string) {
+    handleSend(content, undefined, true);
+  }
+
   return (
     <div className="flex h-full flex-col">
-      <MessageList messages={messages} isStreaming={isStreaming} />
+      <MessageList messages={messages} isStreaming={isStreaming} onRegenerate={handleRegenerate} />
       <ChatInput
         onSend={handleSend}
         disabled={isStreaming}

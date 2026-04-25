@@ -24,6 +24,7 @@ interface FoodMenu {
 interface Props {
   message: MessageRead;
   isStreaming?: boolean;
+  onRegenerate?: () => void;
 }
 
 function formatMenuDate(iso: string): string {
@@ -132,7 +133,7 @@ function CopyButton({
   );
 }
 
-export function MessageBubble({ message, isStreaming = false }: Props) {
+export function MessageBubble({ message, isStreaming = false, onRegenerate }: Props) {
   const isUser = message.role === 'user';
   const [hovered, setHovered] = useState(false);
 
@@ -219,7 +220,7 @@ export function MessageBubble({ message, isStreaming = false }: Props) {
           </div>
         )}
 
-        {/* Copy actions */}
+        {/* Copy + Regenerate actions */}
         {!isStreaming && hovered && message.content && (
           <div className="flex items-center gap-3 pt-0.5">
             <CopyButton
@@ -233,6 +234,19 @@ export function MessageBubble({ message, isStreaming = false }: Props) {
                   buildSourcedText(buildPlainText(message.content, foodMenu), sourceItems)
                 }
               />
+            )}
+            {onRegenerate && (
+              <button
+                onClick={onRegenerate}
+                className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                title="Yeniden oluştur"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Yeniden oluştur</span>
+              </button>
             )}
           </div>
         )}
