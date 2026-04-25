@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -5,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 from app.models.conversation import Conversation
 from app.models.user import User
-from app.schemas.conversation import ConversationCreate, ConversationRead, ConversationUpdate
+from app.schemas.conversation import ConversationCreate, ConversationPin, ConversationRead, ConversationUpdate
+
+_MAX_PINS = 3
 
 router = APIRouter()
 
@@ -27,7 +31,7 @@ def list_conversations(
     rows = db.execute(
         select(Conversation)
         .where(Conversation.user_id == current_user.id)
-        .order_by(Conversation.updated_at.desc())
+        .order_by(Conversation.is_pinned.desc(), Conversation.updated_at.desc())
         .offset(skip)
         .limit(limit)
     ).scalars().all()
@@ -65,6 +69,36 @@ def update_conversation(
 ):
     conv = _get_owned_conversation(conv_id, current_user, db)
     conv.title = body.title
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+@router.patch("/{conv_id}/pin", response_model=ConversationRead)
+def pin_conversation(
+    conv_id: int,
+    body: ConversationPin,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conv = _get_owned_conversation(conv_id, current_user, db)
+
+    if body.is_pinned and not conv.is_pinned:
+        pinned_count = db.execute(
+            select(Conversation)
+            .where(Conversation.user_id == current_user.id, Conversation.is_pinned == True)
+        ).scalars().all()
+        if len(pinned_count) >= _MAX_PINS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"En fazla {_MAX_PINS} sohbet sabitleyebilirsiniz.",
+            )
+        conv.pinned_at = datetime.now(timezone.utc)
+
+    if not body.is_pinned:
+        conv.pinned_at = None
+
+    conv.is_pinned = body.is_pinned
     db.commit()
     db.refresh(conv)
     return conv

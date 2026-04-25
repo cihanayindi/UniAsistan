@@ -121,6 +121,16 @@ export async function renameConversationApi(
   });
 }
 
+export async function pinConversationApi(
+  id: number,
+  isPinned: boolean
+): Promise<ConversationRead> {
+  return apiFetch<ConversationRead>(`/conversations/${id}/pin`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_pinned: isPinned }),
+  });
+}
+
 // Messages
 export async function listMessagesApi(convId: number): Promise<MessageRead[]> {
   return apiFetch<MessageRead[]>(`/conversations/${convId}/messages`);

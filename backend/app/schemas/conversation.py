@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel
 
@@ -11,6 +12,8 @@ class ConversationRead(BaseModel):
     id: int
     user_id: int
     title: str
+    is_pinned: bool
+    pinned_at: Optional[datetime]
     created_at: datetime
     updated_at: datetime
 
@@ -19,3 +22,7 @@ class ConversationRead(BaseModel):
 
 class ConversationUpdate(BaseModel):
     title: str
+
+
+class ConversationPin(BaseModel):
+    is_pinned: bool

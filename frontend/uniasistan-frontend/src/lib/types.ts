@@ -19,6 +19,8 @@ export interface ConversationRead {
   id: number;
   user_id: number;
   title: string;
+  is_pinned: boolean;
+  pinned_at: string | null;
   created_at: string;
   updated_at: string;
 }
