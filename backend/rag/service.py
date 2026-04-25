@@ -68,10 +68,10 @@ def _is_small_talk(text: str) -> bool:
 _FOOD_KEYWORDS = frozenset({
     "yemek", "yemekte", "yemegi", "yemeginde",
     "yemekhane", "yemekhanede", "tabldot",
-    "menu", "menude",
+    "menu", "menude", "hafta",
 })
 
-_FOOD_SOURCES = {"items": [{
+_FOOD_SOURCES_BASE = {"items": [{
     "unit_name": "ADÜ Yemekhane",
     "link_text": "Yemek Listesi",
     "document_context": "Haftalık yemek menüsü",
@@ -84,17 +84,36 @@ def _is_food_query(text: str) -> bool:
     return any(kw in normalized for kw in _FOOD_KEYWORDS)
 
 
-def _answer_food_query(question: str) -> str:
-    iso_date = food_service.resolve_date(_normalize(question))
+def _answer_food_query(question: str) -> tuple[str, dict]:
+    """Returns (answer_text, sources_dict) for food queries."""
+    normalized = _normalize(question)
+
+    if "hafta" in normalized:
+        menu = food_service.get_menu()
+        if menu:
+            answer = "Bu haftanın yemek menüsü:"
+            sources = {**_FOOD_SOURCES_BASE, "food_menu": {"type": "weekly", "entries": menu}}
+        else:
+            answer = (
+                "Bu haftanın yemek listesi bulunamadı. "
+                "https://www.adu.edu.tr/tr/yemek-listesi adresini kontrol edebilirsiniz."
+            )
+            sources = _FOOD_SOURCES_BASE
+        return answer, sources
+
+    iso_date = food_service.resolve_date(normalized)
     target = iso_date or date.today().isoformat()
     entry = food_service.get_menu_for_date(target)
     if entry:
-        items = ", ".join(entry["items"])
-        return f"{entry['day_name']} ({entry['date']}) yemekhanesinde: {items}."
-    return (
-        "Bu tarihe ait yemek listesi bulunamadı. "
-        "https://www.adu.edu.tr/tr/yemek-listesi adresini kontrol edebilirsiniz."
-    )
+        answer = f"{entry['day_name']} ({entry['date']}) yemek menüsü:"
+        sources = {**_FOOD_SOURCES_BASE, "food_menu": {"type": "daily", "entries": [entry]}}
+    else:
+        answer = (
+            "Bu tarihe ait yemek listesi bulunamadı. "
+            "https://www.adu.edu.tr/tr/yemek-listesi adresini kontrol edebilirsiniz."
+        )
+        sources = _FOOD_SOURCES_BASE
+    return answer, sources
 
 
 # ── In-memory LRU cache (query() only) ───────────────────────────────────────
@@ -173,12 +192,12 @@ def query_stream(question: str, unit_filter: str | None = None):
 
     if _is_food_query(question):
         logger.info("Food query detected, bypassing RAG: %s", question)
-        answer = _answer_food_query(question)
+        answer, food_sources = _answer_food_query(question)
 
         def _food_stream():
             yield answer
 
-        return _FOOD_SOURCES, _food_stream()
+        return food_sources, _food_stream()
 
     key = _cache_key(question, unit_filter)
     if key in _cache:
@@ -243,7 +262,8 @@ def query(question: str, unit_filter: str | None = None) -> dict:
 
     if _is_food_query(question):
         logger.info("Food query detected, bypassing RAG: %s", question)
-        return {"answer": _answer_food_query(question), "sources": _FOOD_SOURCES}
+        answer, food_sources = _answer_food_query(question)
+        return {"answer": answer, "sources": food_sources}
 
     key = _cache_key(question, unit_filter)
     if key in _cache:
