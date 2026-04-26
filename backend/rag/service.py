@@ -214,7 +214,7 @@ def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bo
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(_normalize(question), top_k=TOP_K, unit_filter=unit_filter)
+        chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
     except Exception as exc:
         logger.error("Retriever error: %s", exc)
         return None, None
@@ -281,7 +281,7 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(_normalize(question), top_k=TOP_K, unit_filter=unit_filter)
+        chunks = retriever.search(question, top_k=TOP_K, unit_filter=unit_filter)
     except RuntimeError as exc:
         logger.error("Retriever error: %s", exc)
         return {"answer": _FALLBACK_ANSWER, "sources": None}
