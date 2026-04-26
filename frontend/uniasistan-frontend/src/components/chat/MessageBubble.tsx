@@ -11,6 +11,12 @@ interface SourceItem {
   source_url: string;
 }
 
+interface GroundingItem {
+  sentence: string;
+  source_url: string;
+  preview: string;
+}
+
 interface FoodMenuEntry {
   date: string;
   day_name: string;
@@ -144,6 +150,7 @@ export function MessageBubble({ message, isStreaming = false, onRegenerate }: Pr
   const [showReasonPanel, setShowReasonPanel] = useState(false);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [isGroundingOpen, setIsGroundingOpen] = useState(false);
 
   if (isUser) {
     return (
@@ -155,12 +162,14 @@ export function MessageBubble({ message, isStreaming = false, onRegenerate }: Pr
     );
   }
 
-  const sources = message.sources as { items?: SourceItem[]; food_menu?: FoodMenu } | null;
+  const sources = message.sources as { items?: SourceItem[]; food_menu?: FoodMenu; grounding?: GroundingItem[] } | null;
   const foodMenu = sources?.food_menu ?? null;
   const sourceItems = sources?.items?.filter(
     (item) => item.link_text || item.document_context || item.unit_name
   ) ?? [];
   const hasSources = sourceItems.some((s) => s.source_url);
+  const groundingItems = sources?.grounding ?? [];
+  const uniqueGroundingUrls = new Set(groundingItems.map((g) => g.source_url).filter(Boolean)).size;
 
   async function handleThumbsUp() {
     if (feedbackLoading) return;
@@ -279,6 +288,65 @@ export function MessageBubble({ message, isStreaming = false, onRegenerate }: Pr
                 );
               })}
             </ul>
+          </div>
+        )}
+
+        {/* Grounding toggle + panel */}
+        {!isStreaming && groundingItems.length > 0 && (
+          <div>
+            <button
+              onClick={() => setIsGroundingOpen((v) => !v)}
+              className="flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <span>
+                {uniqueGroundingUrls > 0
+                  ? `Bu cevap ${uniqueGroundingUrls} kaynaktan oluşturuldu`
+                  : 'Kaynak eşleştirmesi'}
+              </span>
+              <span className="text-[var(--muted)]/60">•</span>
+              <span>{isGroundingOpen ? 'Gizle' : 'Detayı göster'}</span>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="10"
+                height="10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`transition-transform ${isGroundingOpen ? 'rotate-180' : ''}`}
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {isGroundingOpen && (
+              <div className="mt-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+                {groundingItems.map((item, i) => {
+                  const matched = sourceItems.find((s) => s.source_url === item.source_url);
+                  const sourceLabel =
+                    matched?.link_text || matched?.document_context || matched?.unit_name || null;
+                  return (
+                    <div key={i} className="px-3 py-2 space-y-1">
+                      <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                        &ldquo;{item.sentence}&rdquo;
+                      </p>
+                      <p className="text-xs text-[var(--muted)] leading-relaxed line-clamp-2">
+                        {item.preview}
+                      </p>
+                      {sourceLabel && (
+                        <p className="text-xs text-[var(--muted)]/70">{sourceLabel}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
