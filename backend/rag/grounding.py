@@ -15,16 +15,26 @@ from .retriever import embed_texts
 
 logger = logging.getLogger(__name__)
 
-_SENTENCE_RE = re.compile(r'(?<=[.!?\n])\s+')
+_SENTENCE_RE = re.compile(r'(?<=[.!?])\s+')
+_ENDS_WITH_PUNCT = re.compile(r'[.!?]$')
 
 
 def _split_sentences(text: str, max_n: int = GROUNDING_MAX_SENTENCES) -> list[str]:
     parts = _SENTENCE_RE.split(text.strip())
-    return [s.strip() for s in parts if s.strip()][:max_n]
+    result = []
+    for s in parts:
+        s = s.strip()
+        if len(s) < 20:
+            continue
+        if not _ENDS_WITH_PUNCT.search(s):
+            continue
+        result.append(s)
+        if len(result) == max_n:
+            break
+    return result
 
 
-def _chunk_preview(text: str, max_len: int = 150) -> str:
-    # Strip e5 passage prefix if present
+def _chunk_preview(text: str, max_len: int = 110) -> str:
     stripped = text.strip()
     if stripped.lower().startswith("passage:"):
         stripped = stripped[len("passage:"):].strip()
@@ -59,12 +69,25 @@ def add_grounding(answer: str, chunks: list[dict]) -> list[dict]:
         sims = sent_embs @ chunk_embs.T  # (n_sentences, n_chunks)
 
         result = []
+        seen_urls: set[str] = set()
+        seen_sentences: set[str] = set()
         for i, sentence in enumerate(sentences):
+            if sentence in seen_sentences:
+                continue
+            seen_sentences.add(sentence)
+
             best_idx = int(np.argmax(sims[i]))
             meta = chunks[best_idx].get("metadata", {})
+            source_url = meta.get("source_url", "")
+
+            if source_url and source_url in seen_urls:
+                continue
+            if source_url:
+                seen_urls.add(source_url)
+
             result.append({
                 "sentence": sentence,
-                "source_url": meta.get("source_url", ""),
+                "source_url": source_url,
                 "preview": _chunk_preview(chunks[best_idx]["text"]),
             })
         return result
