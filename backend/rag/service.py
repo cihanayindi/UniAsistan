@@ -13,8 +13,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import food_service, llm, prompt_builder, retriever
-from .config import ENABLE_GROUNDING, TOP_K
+from .config import TOP_K
 from .grounding import add_grounding
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -239,8 +240,8 @@ def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bo
             llm_ms = (time.perf_counter() - t1) * 1000
             _log_query(question, chunks, full_text or "(boş)", retrieval_ms, llm_ms)
             if completed and full_text and full_text not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
-                logger.info("ENABLE_GROUNDING=%s (stream)", ENABLE_GROUNDING)
-                if ENABLE_GROUNDING:
+                logger.info("ENABLE_GROUNDING=%s (stream)", settings.enable_grounding)
+                if settings.enable_grounding:
                     grounding = add_grounding(full_text, chunks)
                     logger.info("Grounding result (stream): %d item(s)", len(grounding))
                     if grounding:
@@ -311,8 +312,8 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
     sources = prompt_builder.build_sources(chunks)
     _log_query(question, chunks, answer, retrieval_ms, llm_ms)
 
-    logger.info("ENABLE_GROUNDING=%s", ENABLE_GROUNDING)
-    if ENABLE_GROUNDING and answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
+    logger.info("ENABLE_GROUNDING=%s", settings.enable_grounding)
+    if settings.enable_grounding and answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
         grounding = add_grounding(answer, chunks)
         logger.info("Grounding result: %d item(s)", len(grounding))
         if grounding:
