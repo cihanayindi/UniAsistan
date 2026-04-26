@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, or_, exists
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
 from app.models.conversation import Conversation
+from app.models.message import Message
 from app.models.user import User
 from app.schemas.conversation import ConversationCreate, ConversationPin, ConversationRead, ConversationUpdate
 
@@ -34,6 +35,33 @@ def list_conversations(
         .order_by(Conversation.is_pinned.desc(), Conversation.updated_at.desc())
         .offset(skip)
         .limit(limit)
+    ).scalars().all()
+    return rows
+
+
+@router.get("/search", response_model=list[ConversationRead])
+def search_conversations(
+    q: str = Query(..., min_length=1),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    pattern = f"%{q}%"
+    rows = db.execute(
+        select(Conversation)
+        .where(
+            Conversation.user_id == current_user.id,
+            or_(
+                Conversation.title.ilike(pattern),
+                exists(
+                    select(Message.id).where(
+                        Message.conversation_id == Conversation.id,
+                        Message.content.ilike(pattern),
+                    )
+                ),
+            ),
+        )
+        .order_by(Conversation.updated_at.desc())
+        .limit(20)
     ).scalars().all()
     return rows
 

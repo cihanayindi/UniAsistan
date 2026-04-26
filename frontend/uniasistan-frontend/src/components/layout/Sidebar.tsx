@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { ConversationList } from '@/components/chat/ConversationList';
 import { UserMenu } from './UserMenu';
 
@@ -15,6 +16,7 @@ interface Props {
 
 export function Sidebar({ open, onClose, desktopOpen = true, onDesktopToggle, refreshTrigger }: Props) {
   const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
 
   function handleNewChat() {
     router.push('/chat');
@@ -68,8 +70,46 @@ export function Sidebar({ open, onClose, desktopOpen = true, onDesktopToggle, re
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto p-2">
-        <p className="mb-1 px-3 text-xs font-medium text-muted">Konuşmalar</p>
-        <ConversationList refreshTrigger={refreshTrigger} />
+        <div className="mb-2 px-1">
+          <div className="relative">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ara..."
+              className="w-full rounded-md border border-[var(--border)] bg-transparent py-1.5 pl-7 pr-7 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-[var(--border)]"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
+                aria-label="Aramayı temizle"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+        {!searchQuery && <p className="mb-1 px-3 text-xs font-medium text-muted">Konuşmalar</p>}
+        <ConversationList refreshTrigger={refreshTrigger} searchQuery={searchQuery} />
       </nav>
 
       {/* Sources link */}

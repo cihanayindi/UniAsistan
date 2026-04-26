@@ -1,27 +1,30 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { listConversationsApi, deleteConversationApi, pinConversationApi } from '@/lib/api';
+import { listConversationsApi, deleteConversationApi, pinConversationApi, searchConversationsApi } from '@/lib/api';
 import { ConversationItem } from './ConversationItem';
 import type { ConversationRead } from '@/lib/types';
 
 interface Props {
   refreshTrigger?: number;
+  searchQuery?: string;
 }
 
-export function ConversationList({ refreshTrigger }: Props) {
+export function ConversationList({ refreshTrigger, searchQuery = '' }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [conversations, setConversations] = useState<ConversationRead[]>([]);
+  const [searchResults, setSearchResults] = useState<ConversationRead[] | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     try {
       const data = await listConversationsApi();
       setConversations(data);
     } catch {
-      // silently fail — user may have logged out
+      // silently fail
     }
   }, []);
 
@@ -29,10 +32,33 @@ export function ConversationList({ refreshTrigger }: Props) {
     load();
   }, [load, refreshTrigger, pathname]);
 
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    if (!searchQuery.trim()) {
+      setSearchResults(null);
+      return;
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const data = await searchConversationsApi(searchQuery.trim());
+        setSearchResults(data);
+      } catch {
+        setSearchResults([]);
+      }
+    }, 300);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [searchQuery]);
+
   async function handleDelete(id: number) {
     try {
       await deleteConversationApi(id);
       setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (searchResults) setSearchResults((prev) => prev?.filter((c) => c.id !== id) ?? null);
       if (pathname === `/chat/${id}`) {
         router.push('/chat');
       }
@@ -45,6 +71,7 @@ export function ConversationList({ refreshTrigger }: Props) {
     try {
       const updated = await pinConversationApi(id, isPinned);
       setConversations((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      if (searchResults) setSearchResults((prev) => prev?.map((c) => (c.id === id ? updated : c)) ?? null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Bir hata oluştu.';
       setPinError(msg);
@@ -52,11 +79,17 @@ export function ConversationList({ refreshTrigger }: Props) {
     }
   }
 
-  const pinned = conversations.filter((c) => c.is_pinned);
-  const unpinned = conversations.filter((c) => !c.is_pinned);
+  const isSearching = searchQuery.trim().length > 0;
+  const displayList = isSearching ? (searchResults ?? []) : conversations;
+  const pinned = isSearching ? [] : displayList.filter((c) => c.is_pinned);
+  const unpinned = isSearching ? displayList : displayList.filter((c) => !c.is_pinned);
 
-  if (conversations.length === 0) {
+  if (!isSearching && conversations.length === 0) {
     return <p className="px-3 py-4 text-xs text-muted">Henüz konuşma yok.</p>;
+  }
+
+  if (isSearching && searchResults !== null && searchResults.length === 0) {
+    return <p className="px-3 py-4 text-xs text-muted">Sonuç bulunamadı.</p>;
   }
 
   return (

@@ -98,6 +98,10 @@ export async function listConversationsApi(): Promise<ConversationRead[]> {
   return apiFetch<ConversationRead[]>('/conversations');
 }
 
+export async function searchConversationsApi(q: string): Promise<ConversationRead[]> {
+  return apiFetch<ConversationRead[]>(`/conversations/search?q=${encodeURIComponent(q)}`);
+}
+
 export async function createConversationApi(
   title = 'New Conversation'
 ): Promise<ConversationRead> {
