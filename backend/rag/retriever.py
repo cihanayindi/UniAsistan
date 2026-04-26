@@ -58,6 +58,12 @@ def preload() -> None:
         logger.warning("Preload failed (RAG unavailable): %s", exc)
 
 
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    """Embed a list of texts using the loaded model (reuses existing instance)."""
+    _load()
+    return _embeddings.embed_documents(texts)
+
+
 def search(query: str, top_k: int = TOP_K, unit_filter: str | None = None) -> list[dict]:
     """
     Run semantic similarity search against the FAISS index.

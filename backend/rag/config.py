@@ -30,3 +30,8 @@ FETCH_K: int = 50       # candidate pool for FAISS (higher → better recall)
 
 # ── LLM ──────────────────────────────────────────────────────────────────────
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+
+# ── Grounding ─────────────────────────────────────────────────────────────────
+# Set ENABLE_GROUNDING=true to enable sentence→source mapping post-processing.
+ENABLE_GROUNDING: bool = os.getenv("ENABLE_GROUNDING", "false").lower() == "true"
+GROUNDING_MAX_SENTENCES: int = 3

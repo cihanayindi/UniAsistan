@@ -13,7 +13,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import food_service, llm, prompt_builder, retriever
-from .config import TOP_K
+from .config import ENABLE_GROUNDING, TOP_K
+from .grounding import add_grounding
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +239,10 @@ def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bo
             llm_ms = (time.perf_counter() - t1) * 1000
             _log_query(question, chunks, full_text or "(boş)", retrieval_ms, llm_ms)
             if completed and full_text and full_text not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
+                if ENABLE_GROUNDING:
+                    grounding = add_grounding(full_text, chunks)
+                    if grounding:
+                        sources["grounding"] = grounding
                 if len(_cache) >= _CACHE_MAX:
                     _cache.popitem(last=False)
                 _cache[key] = {"answer": full_text, "sources": sources}
@@ -303,6 +308,11 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
 
     sources = prompt_builder.build_sources(chunks)
     _log_query(question, chunks, answer, retrieval_ms, llm_ms)
+
+    if ENABLE_GROUNDING and answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER):
+        grounding = add_grounding(answer, chunks)
+        if grounding:
+            sources["grounding"] = grounding
 
     result = {"answer": answer, "sources": sources}
     if answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER) and sources:
