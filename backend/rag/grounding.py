@@ -38,11 +38,14 @@ def add_grounding(answer: str, chunks: list[dict]) -> list[dict]:
     Returns empty list on any error so callers are never interrupted.
     """
     if not answer or not chunks:
+        logger.debug("Grounding skipped: answer=%s chunks=%d", bool(answer), len(chunks))
         return []
 
     sentences = _split_sentences(answer)
     if not sentences:
         return []
+
+    logger.info("Grounding: %d sentence(s) × %d chunk(s)", len(sentences), len(chunks))
 
     try:
         chunk_texts = [c["text"] for c in chunks]

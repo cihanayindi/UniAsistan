@@ -6,6 +6,13 @@ All tuneable constants live here — nothing is hardcoded in the modules.
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+# Load .env so os.getenv picks up values set there
+# (pydantic-settings reads .env into its own model but does NOT export to os.environ)
+_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+load_dotenv(_ENV_FILE, override=False)
+
 try:
     import torch
     _auto_device = "cuda" if torch.cuda.is_available() else "cpu"
