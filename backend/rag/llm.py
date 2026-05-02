@@ -1,67 +1,58 @@
 """
-Gemini LLM client — Vertex AI SDK.
-Kimlik doğrulama GCP Application Default Credentials ile yapılır
-(gcloud auth application-default login veya GOOGLE_APPLICATION_CREDENTIALS).
+Gemini LLM client — google-genai SDK (API key tabanlı, Vertex AI gerektirmez).
 """
 
 import logging
 from typing import Optional
 
-import vertexai
-from vertexai.generative_models import GenerativeModel
+from google import genai
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-_model: Optional[GenerativeModel] = None
+_client: Optional[genai.Client] = None
 
 
-def _get_model() -> GenerativeModel:
-    global _model
-    if _model is not None:
-        return _model
+def _get_client() -> genai.Client:
+    global _client
+    if _client is not None:
+        return _client
 
-    if not settings.VERTEX_PROJECT:
+    if not settings.GOOGLE_API_KEY:
         raise RuntimeError(
-            "VERTEX_PROJECT is not set. "
-            "backend/.env dosyasına VERTEX_PROJECT=<gcp-project-id> ekle."
+            "GOOGLE_API_KEY is not set. "
+            "backend/.env dosyasına GOOGLE_API_KEY=<api-key> ekle."
         )
 
-    vertexai.init(
-        project=settings.VERTEX_PROJECT,
-        location=settings.VERTEX_LOCATION,
-    )
-    _model = GenerativeModel(settings.GEMINI_MODEL)
-    logger.info(
-        "Vertex AI model initialised: %s (project=%s, location=%s)",
-        settings.GEMINI_MODEL,
-        settings.VERTEX_PROJECT,
-        settings.VERTEX_LOCATION,
-    )
-    return _model
+    _client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+    logger.info("Gemini client initialised: model=%s", settings.GEMINI_MODEL)
+    return _client
 
 
 def generate(prompt: str) -> str:
-    model = _get_model()
+    client = _get_client()
     try:
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+        )
         return response.text or ""
-    except ValueError:
-        logger.warning("Vertex AI response was blocked or empty")
+    except Exception:
+        logger.warning("Gemini response was blocked or empty")
         return ""
 
 
 def generate_stream(prompt: str):
-    """Yields text tokens via Vertex AI streaming."""
-    model = _get_model()
+    """Yields text tokens via Gemini streaming."""
+    client = _get_client()
     try:
-        for chunk in model.generate_content(prompt, stream=True):
-            try:
-                if chunk.text:
-                    yield chunk.text
-            except (ValueError, AttributeError):
-                pass
+        for chunk in client.models.generate_content_stream(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+        ):
+            if chunk.text:
+                yield chunk.text
     except Exception as exc:
         logger.warning("Streaming failed (%s) — falling back to non-streaming", exc)
         full = generate(prompt)

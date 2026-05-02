@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     VERTEX_PROJECT: str = ""       # GCP project id
     VERTEX_LOCATION: str = "us-central1"
 
+    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+
+    enable_grounding: bool = False
+    grounding_max_sentences: int = 3
+
     model_config = SettingsConfigDict(env_file=str(_ENV_FILE))
 
 
