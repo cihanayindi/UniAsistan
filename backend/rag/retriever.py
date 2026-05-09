@@ -77,5 +77,23 @@ def search(query: str, top_k: int = TOP_K, unit_filter: str | None = None) -> li
     kwargs: dict = {"k": top_k, "fetch_k": FETCH_K}
     if unit_filter:
         kwargs["filter"] = {"unit_name": unit_filter}
-    docs = db.similarity_search(query, **kwargs)
-    return [{"text": doc.page_content, "metadata": doc.metadata} for doc in docs]
+    docs_and_scores = db.similarity_search_with_score(query, **kwargs)
+
+    _log_retrieval(query, docs_and_scores)
+
+    return [{"text": doc.page_content, "metadata": doc.metadata} for doc, _ in docs_and_scores]
+
+
+def _log_retrieval(query: str, docs_and_scores: list) -> None:
+    lines = [f"[RETRIEVAL] query='{query}' | {len(docs_and_scores)} chunk(s)"]
+    for i, (doc, score) in enumerate(docs_and_scores, 1):
+        m = doc.metadata
+        doc_type  = m.get("doc_type", m.get("unit_type", "?"))
+        unit_name = m.get("unit_name", "?")
+        chunk_idx = m.get("chunk_index", "?")
+        preview   = doc.page_content.replace("\n", " ").strip()[:120]
+        lines.append(
+            f"  [{i}] score={score:.4f} | {doc_type} | {unit_name} | chunk {chunk_idx}"
+        )
+        lines.append(f"       {preview}")
+    logger.info("\n".join(lines))
