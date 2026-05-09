@@ -52,7 +52,7 @@ def main():
 
     print(f"Toplam chunk: {len(records)}")
 
-    texts     = [r["text"] for r in records]
+    texts     = ["passage: " + r["text"] for r in records]
     metadatas = [r["metadata"] for r in records]
 
     if DEVICE == "cuda":

@@ -34,6 +34,7 @@ EMBEDDING_DEVICE: str = os.getenv("EMBEDDING_DEVICE", _auto_device)
 # ── Retrieval ─────────────────────────────────────────────────────────────────
 TOP_K: int = 5          # number of chunks to retrieve per query
 FETCH_K: int = 50       # candidate pool for FAISS (higher → better recall)
+SCORE_THRESHOLD: float = 0.45  # min cosine similarity — chunks below this are discarded
 
 # ── LLM ──────────────────────────────────────────────────────────────────────
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")

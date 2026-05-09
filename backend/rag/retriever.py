@@ -12,7 +12,7 @@ from typing import Optional
 from langchain_community.vectorstores import FAISS
 from langchain_huggingface import HuggingFaceEmbeddings
 
-from .config import EMBEDDING_DEVICE, EMBEDDING_MODEL, FAISS_DIR, FETCH_K, TOP_K
+from .config import EMBEDDING_DEVICE, EMBEDDING_MODEL, FAISS_DIR, FETCH_K, SCORE_THRESHOLD, TOP_K
 
 logger = logging.getLogger(__name__)
 
@@ -77,11 +77,15 @@ def search(query: str, top_k: int = TOP_K, unit_filter: str | None = None) -> li
     kwargs: dict = {"k": top_k, "fetch_k": FETCH_K}
     if unit_filter:
         kwargs["filter"] = {"unit_name": unit_filter}
-    docs_and_scores = db.similarity_search_with_score(query, **kwargs)
+    docs_and_scores = db.similarity_search_with_score("query: " + query, **kwargs)
 
     _log_retrieval(query, docs_and_scores)
 
-    return [{"text": doc.page_content, "metadata": doc.metadata} for doc, _ in docs_and_scores]
+    return [
+        {"text": doc.page_content, "metadata": doc.metadata}
+        for doc, score in docs_and_scores
+        if score >= SCORE_THRESHOLD
+    ]
 
 
 def _log_retrieval(query: str, docs_and_scores: list) -> None:
