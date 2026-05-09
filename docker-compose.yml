@@ -21,9 +21,12 @@ services:
       db:
         condition: service_healthy
     env_file: ./backend/.env.production
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /app/gcp-key.json
     volumes:
       - ./backend/rag/output/faiss:/app/rag/output/faiss:ro
       - ./rag/data:/rag/data:ro
+      - ./gcp-key.json:/app/gcp-key.json:ro
 
   frontend:
     build:

@@ -1,5 +1,6 @@
 """
-Gemini LLM client — google-genai SDK (API key tabanlı, Vertex AI gerektirmez).
+Gemini LLM client — google-genai SDK.
+VERTEX_PROJECT set → Vertex AI (GCP credentials). Değilse → API key.
 """
 
 import logging
@@ -19,14 +20,24 @@ def _get_client() -> genai.Client:
     if _client is not None:
         return _client
 
-    if not settings.GOOGLE_API_KEY:
-        raise RuntimeError(
-            "GOOGLE_API_KEY is not set. "
-            "backend/.env dosyasına GOOGLE_API_KEY=<api-key> ekle."
+    if settings.VERTEX_PROJECT:
+        _client = genai.Client(
+            vertexai=True,
+            project=settings.VERTEX_PROJECT,
+            location=settings.VERTEX_LOCATION,
         )
+        logger.info(
+            "Gemini client initialised via Vertex AI: project=%s location=%s model=%s",
+            settings.VERTEX_PROJECT,
+            settings.VERTEX_LOCATION,
+            settings.GEMINI_MODEL,
+        )
+    else:
+        if not settings.GOOGLE_API_KEY:
+            raise RuntimeError("GOOGLE_API_KEY veya VERTEX_PROJECT set edilmeli.")
+        _client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+        logger.info("Gemini client initialised via API key: model=%s", settings.GEMINI_MODEL)
 
-    _client = genai.Client(api_key=settings.GOOGLE_API_KEY)
-    logger.info("Gemini client initialised: model=%s", settings.GEMINI_MODEL)
     return _client
 
 
