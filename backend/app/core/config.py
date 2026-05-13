@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
 
+    # Demo koruma — 0 = sınırsız
+    DEMO_QUERY_LIMIT: int = 0
+    ADMIN_EMAIL: str = ""  # Bu email limit'ten muaf
+
     enable_grounding: bool = False
     grounding_max_sentences: int = 3
 
