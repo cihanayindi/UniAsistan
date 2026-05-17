@@ -66,6 +66,35 @@ def _is_small_talk(text: str) -> bool:
     return normalized in _SMALL_TALK_PATTERNS
 
 
+# ── Abbreviation expansion ───────────────────────────────────────────────────
+_ABBR: dict[str, str] = {
+    "çap":  "çift anadal programı",
+    "yap":  "yandal programı",
+    "dgs":  "dikey geçiş sınavı",
+    "ösym": "öğrenci seçme ve yerleştirme merkezi",
+    "yök":  "yükseköğretim kurulu",
+    "yks":  "yükseköğretim kurumları sınavı",
+    "aöf":  "açıköğretim fakültesi",
+    "sks":  "sağlık kültür spor",
+    "bap":  "bilimsel araştırma projeleri",
+    "kyk":  "kredi yurtlar kurumu",
+    "agno": "ağırlıklı genel not ortalaması",
+    "gno":  "genel not ortalaması",
+    "öbs":  "öğrenci bilgi sistemi",
+    "obs":  "öğrenci bilgi sistemi",
+}
+
+# Regex: kelime sınırlarına dikkat, büyük/küçük harf bağımsız
+_ABBR_PATTERN = re.compile(
+    r'\b(' + '|'.join(re.escape(k) for k in _ABBR) + r')\b',
+    flags=re.IGNORECASE,
+)
+
+
+def _expand_abbreviations(text: str) -> str:
+    return _ABBR_PATTERN.sub(lambda m: _ABBR[m.group(0).lower()], text)
+
+
 # ── Food menu intent ──────────────────────────────────────────────────────────
 _FOOD_KEYWORDS = frozenset({
     "yemek", "yemekte", "yemegi", "yemeginde",
@@ -214,7 +243,7 @@ def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bo
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(question.lower(), top_k=TOP_K, unit_filter=unit_filter)
+        chunks = retriever.search(_expand_abbreviations(question).lower(), top_k=TOP_K, unit_filter=unit_filter)
     except Exception as exc:
         logger.error("Retriever error: %s", exc)
         return None, None
@@ -281,7 +310,7 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
 
     t0 = time.perf_counter()
     try:
-        chunks = retriever.search(question.lower(), top_k=TOP_K, unit_filter=unit_filter)
+        chunks = retriever.search(_expand_abbreviations(question).lower(), top_k=TOP_K, unit_filter=unit_filter)
     except RuntimeError as exc:
         logger.error("Retriever error: %s", exc)
         return {"answer": _FALLBACK_ANSWER, "sources": None}
