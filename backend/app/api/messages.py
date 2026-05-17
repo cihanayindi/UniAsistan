@@ -7,7 +7,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import rag as rag_service
-from app.core.config import settings
 from app.dependencies import get_current_user, get_db
 from app.models.conversation import Conversation
 from app.models.feedback import MessageFeedback
@@ -17,27 +16,6 @@ from app.schemas.feedback import FeedbackCreate, FeedbackRead
 from app.schemas.message import MessageCreate, MessageRead
 
 router = APIRouter()
-
-
-def _check_query_limit(user: User, db: Session) -> None:
-    if settings.DEMO_QUERY_LIMIT == 0:
-        return
-    if settings.ADMIN_EMAIL and user.email == settings.ADMIN_EMAIL:
-        return
-    total = db.execute(
-        select(func.count())
-        .select_from(Message)
-        .join(Conversation, Message.conversation_id == Conversation.id)
-        .where(
-            Conversation.user_id == user.id,
-            Message.role == MessageRole.user,
-        )
-    ).scalar() or 0
-    if total >= settings.DEMO_QUERY_LIMIT:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Demo sınırına ulaştınız ({settings.DEMO_QUERY_LIMIT} sorgu). Teşekkürler!",
-        )
 
 
 def _get_owned_conversation(conv_id: int, current_user: User, db: Session) -> Conversation:
@@ -69,7 +47,6 @@ def create_message(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_query_limit(current_user, db)
     conv = _get_owned_conversation(conv_id, current_user, db)
 
     user_msg = Message(
@@ -103,7 +80,6 @@ def create_message_stream(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_query_limit(current_user, db)
     conv = _get_owned_conversation(conv_id, current_user, db)
 
     if body.bypass_cache:
