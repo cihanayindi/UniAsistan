@@ -65,6 +65,8 @@ def main():
     # ── 1. Encode: pre-allocated numpy array, biriktirme yok ────────────────
     print(f"\nModel yükleniyor: {EMBEDDING_MODEL}\n")
     model = SentenceTransformer(EMBEDDING_MODEL, device=DEVICE)
+    if DEVICE == "cuda":
+        model.half()  # fp16: VRAM kullanımını yarıya indirir (~2.2GB → ~1.1GB)
 
     print("Encoding başlıyor...")
     start = time.time()
