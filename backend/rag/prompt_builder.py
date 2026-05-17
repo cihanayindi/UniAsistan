@@ -32,8 +32,10 @@ def build_prompt(question: str, chunks: list[dict]) -> str:
     Returns:
         Formatted prompt string.
     """
+    ordered_chunks = chunks + [chunks[0]] if len(chunks) > 1 else chunks
+
     context_parts: list[str] = []
-    for i, chunk in enumerate(chunks, start=1):
+    for i, chunk in enumerate(ordered_chunks, start=1):
         meta = chunk["metadata"]
         source_label = _format_source_label(meta)
         context_parts.append(f"--- KAYNAK {i}: {source_label} ---\n{chunk['text'].strip()}")
