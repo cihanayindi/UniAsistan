@@ -19,6 +19,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 # ── Proje yollari ─────────────────────────────────────────────────────────────
 _EVAL_DIR = Path(__file__).resolve().parent
 _BACKEND = _EVAL_DIR.parent.parent / "backend"
@@ -48,6 +50,7 @@ def _load_env() -> None:
 _load_env()
 
 SLEEP_BETWEEN_QUERIES = 2.0
+SEMANTIC_THRESHOLD = 0.70  # cosine similarity esigi — tunable
 
 _NO_CONTEXT_MARKERS = [
     "bulunamadi",
@@ -69,6 +72,32 @@ def _keyword_hit(text: str, keywords: list[str]) -> tuple[bool | None, float | N
     hits = sum(1 for kw in keywords if kw.lower() in text_lower)
     ratio = hits / len(keywords)
     return ratio == 1.0, round(ratio, 4)
+
+
+def _semantic_hit(
+    text: str,
+    keywords: list[str],
+    threshold: float = SEMANTIC_THRESHOLD,
+) -> tuple[bool | None, float | None]:
+    """
+    Embed keywords ve text'i multilingual-e5-large ile karsilastir.
+    Cosine similarity >= threshold ise semantic hit sayilir.
+    Prefix yok — simetrik benzerlik icin daha uygun.
+    """
+    if not keywords:
+        return None, None
+    from rag.retriever import embed_texts
+
+    keyword_text = "; ".join(keywords)
+    # Cok uzun cevaplari kirp (model max 512 token)
+    text_truncated = text[:1000]
+    try:
+        vecs = embed_texts([keyword_text, text_truncated])
+        # Vektorler normalize edilmis — dot product = cosine similarity
+        sim = float(np.dot(vecs[0], vecs[1]))
+        return sim >= threshold, round(sim, 4)
+    except Exception:
+        return None, None
 
 
 def _is_negative_correct(answer: str) -> bool:
@@ -143,6 +172,8 @@ def run_evaluation(questions: list[dict], skip_llm: bool) -> list[dict]:
             "retrieval_hit_ratio": None,
             "answer_hit": None,
             "answer_hit_ratio": None,
+            "answer_semantic_hit": None,
+            "answer_semantic_score": None,
             "negative_correct": None,
             "retrieval_ms": None,
             "llm_ms": None,
@@ -197,6 +228,9 @@ def run_evaluation(questions: list[dict], skip_llm: bool) -> list[dict]:
                 hit, ratio = _keyword_hit(answer, anahtar)
                 rec["answer_hit"]       = hit
                 rec["answer_hit_ratio"] = ratio
+                sem_hit, sem_score = _semantic_hit(answer, anahtar)
+                rec["answer_semantic_hit"]   = sem_hit
+                rec["answer_semantic_score"] = sem_score
 
             if not belgede_var:
                 rec["negative_correct"] = _is_negative_correct(answer)
@@ -204,8 +238,10 @@ def run_evaluation(questions: list[dict], skip_llm: bool) -> list[dict]:
             llm_ms   = rec["llm_ms"]   or 0.0
             total_ms = rec["total_ms"] or 0.0
             ratio_str = f"{rec['answer_hit_ratio']:.0%}" if rec['answer_hit_ratio'] is not None else "n/a"
+            sem_str   = f"{rec['answer_semantic_score']:.2f}" if rec['answer_semantic_score'] is not None else "n/a"
             print(
-                f"       answer    : hit={rec['answer_hit']} ({ratio_str}) | "
+                f"       answer    : kw={rec['answer_hit']} ({ratio_str}) | "
+                f"sem={rec['answer_semantic_hit']} ({sem_str}) | "
                 f"ret={rec['retrieval_ms']:.0f}ms llm={llm_ms:.0f}ms total={total_ms:.0f}ms"
             )
 
@@ -255,6 +291,15 @@ def compute_summary(results: list[dict], skip_llm: bool) -> dict:
             "genel": _hit_rate(results, "answer_hit"),
             "by_zorluk": {z: _hit_rate(v, "answer_hit") for z, v in by_zorluk.items()},
         }
+        summary["answer_semantic"] = {
+            "genel": _hit_rate(results, "answer_semantic_hit"),
+            "by_zorluk": {z: _hit_rate(v, "answer_semantic_hit") for z, v in by_zorluk.items()},
+            "avg_score": round(
+                sum(r["answer_semantic_score"] for r in results if r.get("answer_semantic_score") is not None)
+                / max(1, sum(1 for r in results if r.get("answer_semantic_score") is not None)),
+                4,
+            ),
+        }
         summary["negative_accuracy"] = _hit_rate(neg, "negative_correct")
         summary["latency"]["llm_ms"]   = timing_stats(results, "llm_ms")
         summary["latency"]["total_ms"] = timing_stats(results, "total_ms")
@@ -283,16 +328,26 @@ def print_summary(summary: dict, skip_llm: bool) -> None:
             print(f"  {z:<14} : {p}% ({h}/{t})")
 
     if not skip_llm:
-        print("\nCEVAP KALITESI (keyword hit rate)")
+        print("\nCEVAP KALITESI — Keyword (exact match)")
         pct, hits, total = summary["answer"]["genel"]
         if pct is not None:
             print(f"  Genel          : {pct}% ({hits}/{total} soru tam hit)")
         for z, (p, h, t) in sorted(summary["answer"]["by_zorluk"].items()):
             if p is not None:
                 print(f"  {z:<14} : {p}% ({h}/{t})")
+
+        print(f"\nCEVAP KALITESI — Semantic (cosine >= {SEMANTIC_THRESHOLD})")
+        spct, shits, stotal = summary["answer_semantic"]["genel"]
+        if spct is not None:
+            avg_sc = summary["answer_semantic"]["avg_score"]
+            print(f"  Genel          : {spct}% ({shits}/{stotal}) | ort. skor: {avg_sc:.4f}")
+        for z, (p, h, t) in sorted(summary["answer_semantic"]["by_zorluk"].items()):
+            if p is not None:
+                print(f"  {z:<14} : {p}% ({h}/{t})")
+
         neg_pct, neg_hits, neg_total = summary["negative_accuracy"]
         if neg_pct is not None:
-            print(f"  Negatif test   : {neg_pct}% ({neg_hits}/{neg_total})")
+            print(f"\n  Negatif test   : {neg_pct}% ({neg_hits}/{neg_total})")
 
     print("\nLATENCY (ms)")
     print(f"  {'Metrik':<18} {'Ort':>7} {'Min':>7} {'Max':>7} {'P50':>7} {'P95':>7}  (n)")
@@ -332,6 +387,7 @@ def save_csv(results: list[dict]) -> None:
         "n_chunks_retrieved",
         "retrieval_hit", "retrieval_hit_ratio",
         "answer_hit", "answer_hit_ratio",
+        "answer_semantic_hit", "answer_semantic_score",
         "negative_correct",
         "retrieval_ms", "llm_ms", "total_ms",
         "answer_preview",
