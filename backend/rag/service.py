@@ -283,14 +283,23 @@ def query_stream(question: str, unit_filter: str | None = None, bypass_cache: bo
     return sources, _timed_stream()
 
 
-def query(question: str, unit_filter: str | None = None, bypass_cache: bool = False) -> dict:
+def query(
+    question: str,
+    unit_filter: str | None = None,
+    bypass_cache: bool = False,
+    include_timing: bool = False,
+) -> dict:
     """
     Run the full RAG pipeline for a user question.
 
     Returns:
         {
             "answer": str,
-            "sources": dict | None
+            "sources": dict | None,
+            # only when include_timing=True:
+            "retrieval_ms": float,
+            "llm_ms": float,
+            "total_ms": float,
         }
     """
     if _is_small_talk(question):
@@ -320,7 +329,12 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
     retrieval_ms = (time.perf_counter() - t0) * 1000
 
     if not chunks:
-        return {"answer": _NO_CONTEXT_ANSWER, "sources": None}
+        result = {"answer": _NO_CONTEXT_ANSWER, "sources": None}
+        if include_timing:
+            result["retrieval_ms"] = round(retrieval_ms, 2)
+            result["llm_ms"] = 0.0
+            result["total_ms"] = round(retrieval_ms, 2)
+        return result
 
     prompt = prompt_builder.build_prompt(question, chunks)
 
@@ -349,6 +363,10 @@ def query(question: str, unit_filter: str | None = None, bypass_cache: bool = Fa
             sources["grounding"] = grounding
 
     result = {"answer": answer, "sources": sources}
+    if include_timing:
+        result["retrieval_ms"] = round(retrieval_ms, 2)
+        result["llm_ms"] = round(llm_ms, 2)
+        result["total_ms"] = round(retrieval_ms + llm_ms, 2)
     if answer not in (_FALLBACK_ANSWER, _NO_CONTEXT_ANSWER) and sources:
         if len(_cache) >= _CACHE_MAX:
             _cache.popitem(last=False)
