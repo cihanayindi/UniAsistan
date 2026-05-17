@@ -203,8 +203,9 @@ def run_evaluation(questions: list[dict], skip_llm: bool) -> list[dict]:
 
             llm_ms   = rec["llm_ms"]   or 0.0
             total_ms = rec["total_ms"] or 0.0
+            ratio_str = f"{rec['answer_hit_ratio']:.0%}" if rec['answer_hit_ratio'] is not None else "n/a"
             print(
-                f"       answer    : hit={rec['answer_hit']} ({rec['answer_hit_ratio'] or 'n/a'}) | "
+                f"       answer    : hit={rec['answer_hit']} ({ratio_str}) | "
                 f"ret={rec['retrieval_ms']:.0f}ms llm={llm_ms:.0f}ms total={total_ms:.0f}ms"
             )
 
