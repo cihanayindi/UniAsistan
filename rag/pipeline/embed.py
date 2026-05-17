@@ -18,7 +18,6 @@ from pathlib import Path
 
 import faiss as faiss_lib
 import numpy as np
-from tqdm import tqdm
 from langchain_community.docstore.in_memory import InMemoryDocstore
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
@@ -70,20 +69,15 @@ def main():
     print("Encoding başlıyor...")
     start = time.time()
 
-    import torch
-    with torch.inference_mode():
-        # Tek çağrı — sonuçlar GPU'da birikir, Python'a geçmez.
-        # convert_to_tensor=True: her batch GPU tensor döner, torch.stack ile birleşir.
-        # En sona tek cpu().numpy() — progressive slowdown yok.
-        vectors_tensor = model.encode(
-            texts,
-            batch_size=BATCH_SIZE,
-            normalize_embeddings=True,
-            convert_to_tensor=True,
-            show_progress_bar=True,
-        )
-
-    vectors: np.ndarray = vectors_tensor.cpu().numpy().astype("float32")
+    # convert_to_numpy=True: her batch GPU'da işlenip hemen CPU numpy'a alınır.
+    # GPU belleği batch'ler arasında serbest kalır — progressive slowdown yok.
+    vectors: np.ndarray = model.encode(
+        texts,
+        batch_size=BATCH_SIZE,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=True,
+    ).astype("float32")
 
     encode_elapsed = time.time() - start
     print(f"\nEncoding tamamlandı: {encode_elapsed:.1f}s  |  shape: {vectors.shape}")
