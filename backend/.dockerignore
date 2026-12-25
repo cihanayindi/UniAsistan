@@ -1,0 +1,11 @@
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+*.pyc
+logs/
+rag/output/
+*.json
+*.pem
+*.key

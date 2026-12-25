@@ -189,3 +189,29 @@ rag/evaluation/report.csv
 rag/evaluation/results.json
 /rag/output_18-04-2026_23-45
 /rag/output
+
+# Anahtarlar ve ortam dosyaları
+gcp-key*.json
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+.env.*
+!.env.example
+!.env.*.example
+
+# Yerel araç ayarları
+.claude/
+.vscode/
+.idea/
+
+# Belgeler, index ve değerlendirme çıktıları (üretilir, paylaşılmaz)
+rag/output/
+rag/output_*/
+backend/rag/output/
+backend/logs/
+rag/test_set/
+rag/evaluation/full_eval_*
+nginx/nginx.https.conf
