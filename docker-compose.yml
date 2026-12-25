@@ -21,18 +21,16 @@ services:
       db:
         condition: service_healthy
     env_file: ./backend/.env.production
-    environment:
-      GOOGLE_APPLICATION_CREDENTIALS: /app/gcp-key.json
     volumes:
-      - ./backend/rag/output/faiss:/app/rag/output/faiss:ro
+      # rag/pipeline çıktısı: faiss/ (vektör index) ve chunks/ (BM25 için)
+      - ./rag/output:/app/rag/output:ro
       - ./rag/data:/rag/data:ro
-      - ./gcp-key.json:/app/gcp-key.json:ro
 
   frontend:
     build:
       context: ./frontend/uniasistan-frontend
       args:
-        NEXT_PUBLIC_API_URL: https://uniasistan.social/api/v1
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api/v1}
     restart: unless-stopped
     depends_on:
       - backend
@@ -42,10 +40,8 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
-      - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - backend
       - frontend

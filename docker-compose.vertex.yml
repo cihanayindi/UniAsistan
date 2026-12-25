@@ -1,0 +1,9 @@
+# Vertex AI kullanacaklar için ek ayar:
+#   docker compose -f docker-compose.yml -f docker-compose.vertex.yml up -d
+# Servis hesabı anahtarını depo köküne gcp-key.json adıyla koy (gitignore'da).
+services:
+  backend:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /app/gcp-key.json
+    volumes:
+      - ./gcp-key.json:/app/gcp-key.json:ro

@@ -1,0 +1,11 @@
+# Kendi alan adın ve Let's Encrypt sertifikanla HTTPS için ek ayar:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+# Önce nginx/nginx.https.example.conf dosyasını nginx/nginx.https.conf olarak
+# kopyala ve içindeki "ornek.com" değerlerini kendi alan adınla değiştir.
+services:
+  nginx:
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.https.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
