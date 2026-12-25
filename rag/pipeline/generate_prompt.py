@@ -44,7 +44,7 @@ def main():
         context_text = "Hiçbir bağlam (belge) bulunamadı."
 
     # 3. Mükemmel RAG Prompt'u (Sistem Talimatı + Bağlam + Soru)
-    prompt = f"""Sen Adnan Menderes Üniversitesi (ADÜ) öğrencileri ve personeli için geliştirilmiş resmi, kibar ve yardımcı bir yapay zeka asistanısın.
+    prompt = f"""Sen Adnan Menderes Üniversitesi (ADÜ) öğrencileri ve personeli için geliştirilmiş, üniversiteyi resmi olarak temsil etmeyen, kibar ve yardımcı bir yapay zeka asistanısın.
 
 GÖREVİN:
 Kullanıcının sorusunu SADECE aşağıda sana sağlanan "BAĞLAM (CONTEXT)" bilgilerini kullanarak cevaplamaktır.

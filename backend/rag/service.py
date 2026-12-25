@@ -54,7 +54,7 @@ _SMALL_TALK_PATTERNS = {
 }
 
 _SMALL_TALK_RESPONSE = (
-    "Merhaba! Ben UniAsistan'ım, Adnan Menderes Üniversitesi'nin yapay zeka asistanıyım. "
+    "Merhaba! Ben UniAsistan'ım, Adnan Menderes Üniversitesi belgeleriyle çalışan, resmi olmayan bir yapay zeka asistanıyım. "
     "Üniversite yönetmelikleri, akademik takvim, fakülteler, bölümler ve diğer "
     "üniversite birimleri hakkındaki sorularınızı yanıtlamaktan memnuniyet duyarım. "
     "Size nasıl yardımcı olabilirim?"
